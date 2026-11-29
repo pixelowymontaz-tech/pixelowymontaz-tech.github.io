@@ -7,7 +7,7 @@
 // ============================================================
 const SOCIAL = {
   discord: "", // np. "https://discord.gg/xxxxxx"
-  youtube: "", // np. "https://www.youtube.com/@movo"
+  youtube: "", // TODO: wkleić prawdziwy link do kanału YouTube „Ignacy Detka” (https://www.youtube.com/@…)
   tiktok: "",  // np. "https://www.tiktok.com/@movo"
 };
 
