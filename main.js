@@ -52,20 +52,69 @@ const SOCIAL = {
     return wrap;
   }
 
+  // Zdjęcia: tylko pliki z naszego folderu assets/posts (nic z zewnątrz)
+  const IMG_RE = /^assets\/posts\/[a-z0-9-]{1,80}\.(jpe?g|webp|png)$/;
+  function postImages(p) {
+    if (!Array.isArray(p.images)) return [];
+    return p.images
+      .filter((im) => im && typeof im.src === "string" && IMG_RE.test(im.src))
+      .slice(0, 8)
+      .map((im) => ({
+        src: im.src,
+        w: Math.max(1, Math.min(4000, im.w | 0)) || 4,
+        h: Math.max(1, Math.min(4000, im.h | 0)) || 3,
+        alt: typeof im.alt === "string" ? im.alt.slice(0, 160) : "",
+      }));
+  }
+  const postAnchor = (p) => "post-" + String(p.id || p.date).replace(/[^a-z0-9-]/gi, "").slice(0, 64);
+
+  function renderGallery(imgs, title, short) {
+    const shown = short ? imgs.slice(0, 3) : imgs;
+    const g = el("div", "post-gallery" + (shown.length === 1 ? " is-single" : "") + (short ? " is-short" : ""));
+    shown.forEach((im, idx) => {
+      const b = el("button", "post-shot");
+      b.type = "button";
+      b.setAttribute("aria-label", (im.alt || title) + " — " + I18N.t("photo.open"));
+      const img = el("img");
+      img.src = im.src;
+      img.alt = im.alt || title;
+      img.width = im.w;
+      img.height = im.h;
+      img.loading = "lazy";
+      img.decoding = "async";
+      b.appendChild(img);
+      if (short && idx === shown.length - 1 && imgs.length > shown.length) {
+        b.appendChild(el("span", "post-shot-more", "+" + (imgs.length - shown.length)));
+      }
+      b.addEventListener("click", () => openLightbox(imgs, idx, title, b));
+      g.appendChild(b);
+    });
+    return g;
+  }
+
   function renderPost(p, i, short) {
     const art = el("article", "reveal grid gap-2 border-t border-black/10 py-9 md:grid-cols-[170px_1fr] md:gap-10");
     art.style.transitionDelay = i * 70 + "ms";
+    art.id = postAnchor(p);
 
     const time = el("time", "text-sm tabular-nums text-neutral-500", formatDate(p.date));
     time.dateTime = p.date;
     art.appendChild(time);
 
     const loc = localized(p);
-    const body = el("div");
-    body.appendChild(el("h3", "font-display text-2xl font-semibold tracking-tight md:text-[1.75rem]", loc.title));
+    const body = el("div", "min-w-0");
+    const h = el("h3", "font-display text-2xl font-semibold tracking-tight md:text-[1.75rem]");
+    // na stronie głównej tytuł prowadzi do pełnego wpisu w dzienniku
+    const link = el("a", "post-link", loc.title);
+    link.href = (short ? "blog.html" : "") + "#" + art.id;
+    h.appendChild(link);
+    body.appendChild(h);
     const text = paragraphs(loc.text);
     text.className += " mt-3 max-w-2xl leading-relaxed text-neutral-600" + (short ? " line-clamp-3" : "");
     body.appendChild(text);
+
+    const imgs = postImages(p);
+    if (imgs.length) body.appendChild(renderGallery(imgs, loc.title, short));
 
     if (Array.isArray(p.tags) && p.tags.length) {
       const tags = el("div", "mt-4 flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-400");
@@ -74,6 +123,80 @@ const SOCIAL = {
     }
     art.appendChild(body);
     return art;
+  }
+
+  // ---------- Powiększanie zdjęć ----------
+  let lb = null;
+  function openLightbox(imgs, start, title, opener) {
+    if (lb) lb.close();
+    let idx = start;
+    const box = el("div", "lightbox");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", title);
+    const fig = el("figure", "lightbox-fig");
+    const img = el("img", "lightbox-img");
+    const cap = el("figcaption", "lightbox-cap");
+    fig.append(img, cap);
+    const btn = (cls, label, txt) => {
+      const b = el("button", "lightbox-btn " + cls, txt);
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      return b;
+    };
+    const close = btn("lightbox-close", I18N.t("photo.close"), "✕");
+    const prev = btn("lightbox-prev", I18N.t("photo.prev"), "←");
+    const next = btn("lightbox-next", I18N.t("photo.next"), "→");
+    const many = imgs.length > 1;
+    if (!many) { prev.hidden = true; next.hidden = true; }
+    box.append(fig, prev, next, close);
+
+    function show() {
+      const im = imgs[idx];
+      img.src = im.src;
+      img.alt = im.alt || title;
+      cap.textContent = (im.alt ? im.alt + "  ·  " : "") + (many ? idx + 1 + " / " + imgs.length : "");
+      cap.hidden = !cap.textContent;
+    }
+    const go = (d) => { idx = (idx + d + imgs.length) % imgs.length; show(); };
+    function onKey(e) {
+      if (e.key === "Escape") api.close();
+      else if (e.key === "ArrowLeft" && many) go(-1);
+      else if (e.key === "ArrowRight" && many) go(1);
+      else if (e.key === "Tab") {
+        // fokus zostaje w oknie
+        const f = [...box.querySelectorAll("button:not([hidden])")];
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    }
+    let x0 = null;
+    box.addEventListener("pointerdown", (e) => (x0 = e.clientX));
+    box.addEventListener("pointerup", (e) => {
+      if (x0 != null && many && Math.abs(e.clientX - x0) > 50) go(e.clientX < x0 ? 1 : -1);
+      x0 = null;
+    });
+    box.addEventListener("click", (e) => { if (e.target === box || e.target === fig) api.close(); });
+    prev.addEventListener("click", () => go(-1));
+    next.addEventListener("click", () => go(1));
+    close.addEventListener("click", () => api.close());
+
+    const api = {
+      close() {
+        document.removeEventListener("keydown", onKey);
+        box.remove();
+        document.documentElement.classList.remove("lb-open");
+        lb = null;
+        if (opener && opener.isConnected) opener.focus();
+      },
+    };
+    lb = api;
+    document.addEventListener("keydown", onKey);
+    document.documentElement.classList.add("lb-open");
+    document.body.appendChild(box);
+    show();
+    close.focus();
   }
 
   async function loadPosts() {
@@ -131,6 +254,16 @@ const SOCIAL = {
     document.querySelectorAll("[data-latest]").forEach((n) => (n.textContent = posts[0] ? localized(posts[0]).title : ""));
     // bez wpisów nie pokazujemy pustego „Ostatnio:”
     document.querySelectorAll("[data-latest-row]").forEach((n) => n.classList.toggle("hidden", !posts.length));
+    jumpToHash();
+  }
+  let jumped = false;
+  function jumpToHash() {
+    if (jumped || !/^#post-[a-z0-9-]+$/i.test(location.hash)) return;
+    const t = document.getElementById(location.hash.slice(1));
+    if (!t) return;
+    jumped = true;
+    t.classList.add("is-visible", "is-target");
+    requestAnimationFrame(() => t.scrollIntoView({ block: "start" }));
   }
   if (needsPosts) {
     loadPosts()

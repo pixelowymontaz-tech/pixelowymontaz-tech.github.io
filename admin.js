@@ -1,4 +1,4 @@
-// Panel admina MOVO — logowanie hasłem.
+// Panel admina PROJECT MOVO — logowanie hasłem.
 //
 // GitHub Pages to hosting statyczny: nie ma serwera ani bazy danych (więc nie ma
 // też czego atakować SQL injection). Zapisywać pliki w repo może tylko token GitHuba.
@@ -18,6 +18,11 @@
     iterations: 1000000,
     minPassword: 12,
     idleMinutes: 30,
+    imgDir: "assets/posts",
+    maxImages: 8,
+    imgMaxSide: 1600,
+    imgQuality: 0.84,
+    imgMaxInput: 30 * 1024 * 1024,
   };
 
   const API = "https://api.github.com";
@@ -26,7 +31,7 @@
   const AAD = new TextEncoder().encode("movo-admin-v1");
 
   const $ = (id) => document.getElementById(id);
-  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0 };
+  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0, images: [], dirty: false };
 
   $("token-link").href =
     "https://github.com/settings/personal-access-tokens/new?name=MOVO+panel&description=Panel+admina+strony+MOVO" +
@@ -116,6 +121,35 @@
     return res.content.sha;
   }
 
+  // Kilka plików naraz w JEDNYM commicie: wpisy + nowe zdjęcia + usunięte zdjęcia.
+  // Jeśli w międzyczasie ktoś zmienił posts.json (np. drugi panel), przerywamy (409).
+  async function commitFiles({ postsText, add, remove, message }) {
+    const ref = await gh(repoPath + "/git/ref/heads/" + encodeURIComponent(CONFIG.branch));
+    const head = await gh(repoPath + "/git/commits/" + ref.object.sha);
+    const cur = await getFile(CONFIG.postsPath);
+    if (cur.sha !== state.postsSha) { const e = new Error("conflict"); e.status = 409; throw e; }
+
+    let existing = new Set();
+    if (remove.length) {
+      try {
+        const list = await gh(contents(CONFIG.imgDir) + "?ref=" + encodeURIComponent(CONFIG.branch));
+        existing = new Set((Array.isArray(list) ? list : []).map((f) => f.path));
+      } catch (e) { if (e.status !== 404) throw e; }
+    }
+    const tree = [{ path: CONFIG.postsPath, mode: "100644", type: "blob", content: postsText }];
+    for (const f of add) {
+      const blob = await gh(repoPath + "/git/blobs", { method: "POST", body: JSON.stringify({ content: f.b64, encoding: "base64" }) });
+      tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+    }
+    remove.filter((p) => existing.has(p)).forEach((p) => tree.push({ path: p, mode: "100644", type: "blob", sha: null }));
+
+    const t = await gh(repoPath + "/git/trees", { method: "POST", body: JSON.stringify({ base_tree: head.tree.sha, tree }) });
+    const c = await gh(repoPath + "/git/commits", { method: "POST", body: JSON.stringify({ message, tree: t.sha, parents: [head.sha] }) });
+    await gh(repoPath + "/git/refs/heads/" + encodeURIComponent(CONFIG.branch), { method: "PATCH", body: JSON.stringify({ sha: c.sha, force: false }) });
+    const entry = (t.tree || []).find((x) => x.path === CONFIG.postsPath);
+    return entry ? entry.sha : (await getFile(CONFIG.postsPath)).sha;
+  }
+
   // Publiczny plik z zaszyfrowanym tokenem (bez logowania)
   async function fetchKeyBlob() {
     const res = await fetch(CONFIG.keyPath + "?t=" + Date.now(), { cache: "no-store" });
@@ -143,6 +177,19 @@
     const rnd = Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, "0")).join("");
     return base + "-" + rnd;
   }
+  const IMG_RE = /^assets\/posts\/[a-z0-9-]{1,80}\.(jpe?g|webp|png)$/;
+  function cleanImages(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((im) => im && typeof im.src === "string" && IMG_RE.test(im.src))
+      .slice(0, CONFIG.maxImages)
+      .map((im) => {
+        const o = { src: im.src, w: Math.max(1, Math.min(4000, im.w | 0)), h: Math.max(1, Math.min(4000, im.h | 0)) };
+        const alt = clean(im.alt, 120).replace(/\n/g, " ");
+        if (alt) o.alt = alt;
+        return o;
+      });
+  }
   function buildPost(raw, id) {
     const one = (s) => clean(s, 120).replace(/\n/g, " ");
     const body = (s) => clean(s, 5000).replace(/\n{3,}/g, "\n\n");
@@ -161,6 +208,8 @@
     if (!!post.title_en !== !!post.text_en) throw new Error("Wersja angielska: wypełnij i tytuł, i treść (albo zostaw oba puste).");
     if (!post.id) post.id = makeId(post.title);
     if (!post.title_en) { delete post.title_en; delete post.text_en; }
+    const imgs = cleanImages(raw.images);
+    if (imgs.length) post.images = imgs;
     return post;
   }
   function sanitizeList(data) {
@@ -201,6 +250,9 @@
     $("form-title").textContent = "Nowy wpis";
     $("save-btn").textContent = "Opublikuj";
     $("cancel-edit").classList.add("hidden");
+    state.images = [];
+    state.dirty = false;
+    renderImages();
   }
   function renderList() {
     const ul = $("post-list");
@@ -222,7 +274,8 @@
       t.textContent = p.title;
       const d = document.createElement("p");
       d.className = "text-sm text-neutral-500";
-      d.textContent = p.date + (p.title_en ? " · PL + EN" : " · tylko PL");
+      const n = (p.images || []).length;
+      d.textContent = p.date + (p.title_en ? " · PL + EN" : " · tylko PL") + (n ? " · zdjęć: " + n : "");
       info.append(t, d);
 
       const actions = document.createElement("div");
@@ -239,7 +292,13 @@
       del.className = "text-neutral-500 underline-offset-4 hover:text-black hover:underline disabled:opacity-40";
       del.textContent = "usuń";
       del.addEventListener("click", () => removePost(p.id));
-      actions.append(edit, del);
+      const view = document.createElement("a");
+      view.href = "blog.html#post-" + p.id;
+      view.target = "_blank";
+      view.rel = "noopener";
+      view.className = "text-neutral-500 underline-offset-4 hover:text-black hover:underline";
+      view.textContent = "zobacz";
+      actions.append(view, edit, del);
       li.append(info, actions);
       ul.appendChild(li);
     });
@@ -254,11 +313,119 @@
     $("f-title-en").value = p.title_en || "";
     $("f-text-en").value = p.text_en || "";
     $("f-tags").value = p.tags.join(", ");
+    state.images = (p.images || []).map((im) => ({ ...im, preview: im.src }));
+    state.dirty = false;
+    renderImages();
     $("form-title").textContent = "Edycja wpisu";
     $("save-btn").textContent = "Zapisz zmiany";
     $("cancel-edit").classList.remove("hidden");
     $("f-title").focus();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // ---------- Zdjęcia ----------
+  // Zdjęcie jest dekodowane i rysowane od nowa na canvasie, więc do repo trafia
+  // czysty JPEG: bez EXIF (GPS, model telefonu, data) i zmniejszony do 1600 px.
+  async function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (_) {}
+    }
+    const url = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  }
+  async function processImage(file) {
+    if (!/^image\//.test(file.type) && !/\.(heic|heif)$/i.test(file.name)) throw new Error("„" + file.name + "” to nie jest zdjęcie.");
+    if (file.size > CONFIG.imgMaxInput) throw new Error("„" + file.name + "” jest za duże (max 30 MB).");
+    let bmp;
+    try { bmp = await loadBitmap(file); } catch (_) {
+      throw new Error("Nie da się otworzyć „" + file.name + "”. Jeśli to HEIC z iPhone'a, zapisz je jako JPG.");
+    }
+    const sw = bmp.width, sh = bmp.height;
+    const k = Math.min(1, CONFIG.imgMaxSide / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const dataUrl = c.toDataURL("image/jpeg", CONFIG.imgQuality);
+    return { preview: dataUrl, b64: dataUrl.slice(dataUrl.indexOf(",") + 1), w, h, alt: "" };
+  }
+  async function addFiles(files) {
+    files = Array.from(files || []);
+    if (!files.length || state.busy) return;
+    const out = $("post-msg");
+    const room = CONFIG.maxImages - state.images.length;
+    if (room <= 0) return msg(out, "Możesz dodać najwyżej " + CONFIG.maxImages + " zdjęć do wpisu.", true);
+    if (files.length > room) msg(out, "Dodam tylko " + room + " — limit to " + CONFIG.maxImages + " zdjęć.", true);
+    else msg(out, "Przygotowuję zdjęcia…");
+    let errors = [];
+    for (const f of files.slice(0, room)) {
+      try {
+        state.images.push(await processImage(f));
+        state.dirty = true;
+        renderImages();
+      } catch (e) { errors.push(e.message); }
+    }
+    msg(out, errors.join(" "), !!errors.length);
+  }
+  function renderImages() {
+    const ul = $("img-list");
+    ul.replaceChildren();
+    state.images.forEach((im, i) => {
+      const li = document.createElement("li");
+      li.className = "img-item";
+      const img = document.createElement("img");
+      img.src = im.preview;
+      img.alt = "";
+      img.addEventListener("error", () => {
+        const ph = document.createElement("div");
+        ph.className = "img-missing";
+        ph.textContent = "zdjęcie pojawi się po publikacji strony";
+        img.replaceWith(ph);
+      });
+      const alt = document.createElement("input");
+      alt.maxLength = 120;
+      alt.placeholder = "Podpis (opcjonalnie)";
+      alt.value = im.alt || "";
+      alt.addEventListener("input", () => { im.alt = alt.value; state.dirty = true; });
+      const tools = document.createElement("div");
+      tools.className = "img-tools";
+      const mk = (txt, label, fn, disabled) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = txt;
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.disabled = !!disabled;
+        b.addEventListener("click", fn);
+        return b;
+      };
+      const move = (d) => () => {
+        const j = i + d;
+        [state.images[i], state.images[j]] = [state.images[j], state.images[i]];
+        state.dirty = true;
+        renderImages();
+      };
+      const left = document.createElement("span");
+      left.append(mk("←", "Przesuń w lewo", move(-1), i === 0), mk("→", "Przesuń w prawo", move(1), i === state.images.length - 1));
+      const badge = document.createElement("span");
+      badge.className = "img-badge";
+      badge.textContent = i === 0 ? "okładka" : im.b64 ? "nowe" : "";
+      tools.append(left, badge, mk("✕", "Usuń zdjęcie", () => { state.images.splice(i, 1); state.dirty = true; renderImages(); }));
+      li.append(img, alt, tools);
+      ul.appendChild(li);
+    });
+    $("img-drop").style.display = state.images.length >= CONFIG.maxImages ? "none" : "";
+  }
+  function rndHex(n) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   function explain(e) {
@@ -276,8 +443,8 @@
     state.posts = f.text ? sanitizeList(JSON.parse(f.text)) : [];
     renderList();
   }
-  async function commitPosts(next, message) {
-    state.postsSha = await putFile(CONFIG.postsPath, JSON.stringify(next, null, 2) + "\n", state.postsSha, message);
+  async function commitPosts(next, message, add, remove) {
+    state.postsSha = await commitFiles({ postsText: JSON.stringify(next, null, 2) + "\n", add: add || [], remove: remove || [], message });
     state.posts = next;
     renderList();
   }
@@ -287,7 +454,7 @@
     if (!confirm("Usunąć wpis „" + p.title + "”?")) return;
     setBusy(true);
     try {
-      await commitPosts(state.posts.filter((x) => x.id !== id), "Usuń wpis: " + p.title);
+      await commitPosts(state.posts.filter((x) => x.id !== id), "Usuń wpis: " + p.title, [], (p.images || []).map((im) => im.src));
       if (state.editingId === id) resetForm();
       msg($("post-msg"), "Usunięto. Strona odświeży się za ok. minutę.");
     } catch (e) {
@@ -423,21 +590,32 @@
     if (state.busy) return;
     const out = $("post-msg");
     let post;
+    const add = [];
     try {
-      post = buildPost(
-        { date: $("f-date").value, title: $("f-title").value, text: $("f-text").value, title_en: $("f-title-en").value, text_en: $("f-text-en").value, tags: $("f-tags").value },
-        state.editingId
-      );
+      const raw = { date: $("f-date").value, title: $("f-title").value, text: $("f-text").value, title_en: $("f-title-en").value, text_en: $("f-text-en").value, tags: $("f-tags").value };
+      post = buildPost(raw, state.editingId);
+      // nowe zdjęcia dostają nazwę pliku od id wpisu + losowy kawałek
+      const base = post.id.replace(/-[0-9a-f]{6}$/, "").slice(0, 40) || "wpis";
+      const imgs = state.images.map((im) => {
+        if (!im.b64) return im;
+        const path = CONFIG.imgDir + "/" + base + "-" + rndHex(4) + ".jpg";
+        add.push({ path, b64: im.b64 });
+        return { src: path, w: im.w, h: im.h, alt: im.alt };
+      });
+      post = buildPost({ ...raw, images: imgs }, post.id);
     } catch (err) {
       return msg(out, err.message, true);
     }
     const editing = !!state.editingId;
+    const before = editing ? (state.posts.find((p) => p.id === post.id) || {}).images || [] : [];
+    const keep = new Set((post.images || []).map((im) => im.src));
+    const remove = before.map((im) => im.src).filter((src) => !keep.has(src));
     const next = editing ? state.posts.map((p) => (p.id === post.id ? post : p)) : [post, ...state.posts];
     next.sort((a, b) => b.date.localeCompare(a.date));
     setBusy(true);
-    msg(out, "Zapisuję…");
+    msg(out, add.length ? "Wysyłam zdjęcia i zapisuję…" : "Zapisuję…");
     try {
-      await commitPosts(next, (editing ? "Edytuj wpis: " : "Nowy wpis: ") + post.title);
+      await commitPosts(next, (editing ? "Edytuj wpis: " : "Nowy wpis: ") + post.title, add, remove);
       resetForm();
       msg(out, "Gotowe. Strona odświeży się za ok. minutę.");
     } catch (err) {
@@ -448,6 +626,21 @@
     }
   });
 
+  $("f-images").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+  const drop = $("img-drop");
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("is-over"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("is-over")));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+  document.addEventListener("paste", (e) => {
+    if ($("editor-view").classList.contains("hidden")) return;
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => /^image\//.test(f.type));
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  });
+  $("post-form").addEventListener("input", () => (state.dirty = true));
+  window.addEventListener("beforeunload", (e) => {
+    if (state.dirty && state.token) { e.preventDefault(); e.returnValue = ""; }
+  });
+
   $("forgot").addEventListener("click", () => {
     $("setup-title").textContent = "Nowe hasło";
     $("back-to-login").classList.remove("hidden");
@@ -455,7 +648,10 @@
   });
   $("back-to-login").addEventListener("click", () => show("login-view"));
   $("change-pass").addEventListener("click", () => $("pass-view").classList.toggle("hidden"));
-  $("cancel-edit").addEventListener("click", resetForm);
+  $("cancel-edit").addEventListener("click", () => {
+    if (state.dirty && !confirm("Porzucić niezapisane zmiany?")) return;
+    resetForm();
+  });
   $("logout").addEventListener("click", logout);
 
   // ---------- Start ----------
