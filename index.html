@@ -104,7 +104,7 @@
                 <dt data-i18n="id.status" class="text-xs uppercase tracking-wider text-neutral-400">Status</dt>
                 <dd class="mt-1 flex items-center gap-2 font-medium">
                   <span class="relative flex h-2 w-2"><span class="absolute h-full w-full animate-ping rounded-full bg-black/40"></span><span class="relative h-2 w-2 rounded-full bg-black"></span></span>
-                  <span data-i18n="id.statusV">Planning</span>
+                  <span data-i18n="id.statusV" data-now-stage>Planning</span>
                 </dd>
               </div>
             </dl>
@@ -130,15 +130,15 @@
       </div>
     </section>
 
-    <!-- ETAPY
-         Status etapu ustawiasz atrybutem data-stage: "done" (zrobione), "now" (teraz), "later" (później).
-         Wygląd i podpis zmieniają się same. Teksty etapów są w i18n.js (s1.t, s1.d …). -->
+    <!-- ETAPY i CZĘŚCI
+         Etapy i lista części są w project.json i edytuje się je w panelu admina (admin.html).
+         Poniższe karty to tylko zapas, gdyby project.json się nie wczytał. -->
     <section id="stages">
       <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 md:py-36 lg:px-8">
         <h2 data-i18n="stages.title" class="reveal font-display text-4xl font-bold tracking-tight sm:text-5xl">Where I'm at</h2>
         <p data-i18n="stages.lead" class="reveal mt-5 max-w-lg text-neutral-600">Build stages, roughly in order. The black one is where I am right now.</p>
 
-        <ol class="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <ol data-stages class="mt-14 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <li class="stage reveal" data-stage="now">
             <div class="flex items-center justify-between"><span class="stage-num">01</span><span class="stage-mark"></span></div>
             <p data-stage-label class="stage-label">now</p>
@@ -170,6 +170,13 @@
             <p data-i18n="s5.d" class="stage-desc">Stitching two lenses into one panorama.</p>
           </li>
         </ol>
+
+        <!-- Lista części (pokazuje się, gdy w project.json są jakieś części) -->
+        <div data-parts-block hidden class="mt-24 md:mt-32">
+          <h3 data-i18n="parts.title" class="reveal font-display text-3xl font-bold tracking-tight sm:text-4xl">What it's made of</h3>
+          <p data-i18n="parts.lead" class="reveal mt-4 max-w-lg text-neutral-600">Parts I've picked so far. The list will change as the build goes on.</p>
+          <ul data-parts class="parts reveal mt-10"></ul>
+        </div>
       </div>
     </section>
     <!-- POSTĘPY -->

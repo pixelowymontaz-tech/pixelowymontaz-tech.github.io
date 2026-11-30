@@ -14,6 +14,9 @@
     repo: "pixelowymontaz-tech.github.io",
     branch: "main",
     postsPath: "posts.json",
+    projectPath: "project.json",
+    maxStages: 8,
+    maxParts: 40,
     keyPath: "admin-key.json",
     iterations: 1000000,
     minPassword: 12,
@@ -31,7 +34,7 @@
   const AAD = new TextEncoder().encode("movo-admin-v1");
 
   const $ = (id) => document.getElementById(id);
-  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0, images: [], dirty: false };
+  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0, images: [], dirty: false, enAuto: false, project: { stages: [], parts: [] }, projectSha: null, projDirty: false };
 
   $("token-link").href =
     "https://github.com/settings/personal-access-tokens/new?name=MOVO+panel&description=Panel+admina+strony+MOVO" +
@@ -123,11 +126,15 @@
 
   // Kilka plików naraz w JEDNYM commicie: wpisy + nowe zdjęcia + usunięte zdjęcia.
   // Jeśli w międzyczasie ktoś zmienił posts.json (np. drugi panel), przerywamy (409).
-  async function commitFiles({ postsText, add, remove, message }) {
+  // texts: [{ path, text, sha }] — sha to wersja, którą mamy; inna na GitHubie = konflikt
+  async function commitFiles({ texts, add, remove, message }) {
+    add = add || []; remove = remove || [];
     const ref = await gh(repoPath + "/git/ref/heads/" + encodeURIComponent(CONFIG.branch));
     const head = await gh(repoPath + "/git/commits/" + ref.object.sha);
-    const cur = await getFile(CONFIG.postsPath);
-    if (cur.sha !== state.postsSha) { const e = new Error("conflict"); e.status = 409; throw e; }
+    for (const f of texts) {
+      const cur = await getFile(f.path);
+      if (cur.sha !== f.sha) { const e = new Error("conflict"); e.status = 409; throw e; }
+    }
 
     let existing = new Set();
     if (remove.length) {
@@ -136,7 +143,7 @@
         existing = new Set((Array.isArray(list) ? list : []).map((f) => f.path));
       } catch (e) { if (e.status !== 404) throw e; }
     }
-    const tree = [{ path: CONFIG.postsPath, mode: "100644", type: "blob", content: postsText }];
+    const tree = texts.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.text }));
     for (const f of add) {
       const blob = await gh(repoPath + "/git/blobs", { method: "POST", body: JSON.stringify({ content: f.b64, encoding: "base64" }) });
       tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
@@ -146,8 +153,12 @@
     const t = await gh(repoPath + "/git/trees", { method: "POST", body: JSON.stringify({ base_tree: head.tree.sha, tree }) });
     const c = await gh(repoPath + "/git/commits", { method: "POST", body: JSON.stringify({ message, tree: t.sha, parents: [head.sha] }) });
     await gh(repoPath + "/git/refs/heads/" + encodeURIComponent(CONFIG.branch), { method: "PATCH", body: JSON.stringify({ sha: c.sha, force: false }) });
-    const entry = (t.tree || []).find((x) => x.path === CONFIG.postsPath);
-    return entry ? entry.sha : (await getFile(CONFIG.postsPath)).sha;
+    const out = {};
+    for (const f of texts) {
+      const entry = (t.tree || []).find((x) => x.path === f.path);
+      out[f.path] = entry ? entry.sha : (await getFile(f.path)).sha;
+    }
+    return out;
   }
 
   // Publiczny plik z zaszyfrowanym tokenem (bez logowania)
@@ -208,6 +219,7 @@
     if (!!post.title_en !== !!post.text_en) throw new Error("Wersja angielska: wypełnij i tytuł, i treść (albo zostaw oba puste).");
     if (!post.id) post.id = makeId(post.title);
     if (!post.title_en) { delete post.title_en; delete post.text_en; }
+    else if (raw.en_auto === true) post.en_auto = true;
     const imgs = cleanImages(raw.images);
     if (imgs.length) post.images = imgs;
     return post;
@@ -240,7 +252,7 @@
   }
   function setBusy(b) {
     state.busy = b;
-    $("save-btn").disabled = b;
+    ["save-btn", "save-stages", "save-parts", "translate-post", "translate-stages", "translate-parts"].forEach((id) => ($(id).disabled = b));
     document.querySelectorAll("[data-action]").forEach((x) => (x.disabled = b));
   }
   function resetForm() {
@@ -252,6 +264,9 @@
     $("cancel-edit").classList.add("hidden");
     state.images = [];
     state.dirty = false;
+    state.enAuto = false;
+    $("f-auto-en").checked = true;
+    msg($("translate-msg"), "");
     renderImages();
   }
   function renderList() {
@@ -314,6 +329,9 @@
     $("f-text-en").value = p.text_en || "";
     $("f-tags").value = p.tags.join(", ");
     state.images = (p.images || []).map((im) => ({ ...im, preview: im.src }));
+    state.enAuto = !!p.en_auto;
+    // przy edycji nie nadpisujemy po cichu angielskiej wersji
+    $("f-auto-en").checked = !p.title_en;
     state.dirty = false;
     renderImages();
     $("form-title").textContent = "Edycja wpisu";
@@ -428,6 +446,249 @@
     return Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  // ---------- Tłumaczenie PL → EN ----------
+  // 1) Tłumacz wbudowany w Chrome (działa na komputerze, nic nie wysyła),
+  // 2) inaczej darmowe MyMemory (tekst idzie do ich serwera — to i tak treść, która będzie publiczna).
+  // Tłumacz Chrome bywa niegotowy (model się pobiera) albo nie odpowiada — wtedy po kilku
+  // sekundach przechodzimy na MyMemory i już do niego nie wracamy w tej sesji.
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, bad) => setTimeout(() => bad(new Error("timeout")), ms))]);
+  let chromeTr = null; // null = nie sprawdzono, false = niedostępny
+  async function chromeTranslator() {
+    if (chromeTr !== null) return chromeTr;
+    chromeTr = false;
+    if (!("Translator" in self)) return false;
+    try {
+      const opts = { sourceLanguage: "pl", targetLanguage: "en" };
+      // tylko gotowy model — nie czekamy na pobieranie
+      if ((await timeout(self.Translator.availability(opts), 3000)) !== "available") return false;
+      chromeTr = await timeout(self.Translator.create(opts), 8000);
+    } catch (_) { chromeTr = false; }
+    return chromeTr;
+  }
+  function chunks(text, max) {
+    const out = [];
+    let cur = "";
+    for (const part of text.split(/(?<=[.!?…])\s+/)) {
+      if ((cur + " " + part).trim().length > max && cur) { out.push(cur); cur = part; }
+      else cur = (cur ? cur + " " : "") + part;
+      while (cur.length > max) { out.push(cur.slice(0, max)); cur = cur.slice(max); }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  const decode = (s) => new DOMParser().parseFromString(String(s), "text/html").documentElement.textContent;
+  async function myMemory(text) {
+    const parts = [];
+    for (const c of chunks(text, 450)) {
+      const url = "https://api.mymemory.translated.net/get?langpair=pl%7Cen&q=" + encodeURIComponent(c);
+      const res = await timeout(fetch(url, { referrerPolicy: "no-referrer", credentials: "omit" }), 15000).catch(() => null);
+      const data = res.ok ? await res.json() : null;
+      if (!data || data.responseStatus != 200 || !data.responseData) throw new Error("Tłumacz nie odpowiada (MyMemory). Spróbuj później albo wpisz po angielsku sam.");
+      parts.push(decode(data.responseData.translatedText));
+    }
+    return parts.join(" ");
+  }
+  // tłumaczymy akapit po akapicie, żeby zachować podział na akapity
+  async function translate(text) {
+    text = String(text || "").trim();
+    if (!text) return "";
+    const tr = await chromeTranslator();
+    const one = tr
+      ? async (t) => {
+          try { return await timeout(tr.translate(t), 15000); }
+          catch (_) { chromeTr = false; return myMemory(t); }
+        }
+      : myMemory;
+    const paras = text.split(/\n{2,}/);
+    const out = [];
+    for (const p of paras) out.push(p.trim() ? String(await one(p.trim())).trim() : "");
+    return out.join("\n\n");
+  }
+  async function translatePostFields() {
+    const [t, x] = [await translate($("f-title").value), await translate($("f-text").value)];
+    $("f-title-en").value = t.slice(0, 120);
+    $("f-text-en").value = x.slice(0, 5000);
+    state.enAuto = true;
+    state.dirty = true;
+  }
+
+  // ---------- Etapy i części (project.json) ----------
+  const STAGE_ST = { now: "teraz", later: "później", done: "zrobione" };
+  const PART_ST = { planned: "w planach", ordered: "zamówione", have: "mam" };
+  function cleanProject(data) {
+    const one = (v, max) => clean(v, max).replace(/\n/g, " ");
+    const d = data && typeof data === "object" ? data : {};
+    const stages = (Array.isArray(d.stages) ? d.stages : []).slice(0, CONFIG.maxStages).map((st) => {
+      const o = { status: STAGE_ST[st && st.status] ? st.status : "later", title: one(st && st.title, 60), desc: one(st && st.desc, 200) };
+      const te = one(st && st.title_en, 60), de = one(st && st.desc_en, 200);
+      if (te) o.title_en = te;
+      if (de) o.desc_en = de;
+      return o;
+    });
+    const parts = (Array.isArray(d.parts) ? d.parts : []).slice(0, CONFIG.maxParts).map((pt) => {
+      const o = { name: one(pt && pt.name, 60), model: one(pt && pt.model, 80), qty: Math.max(1, Math.min(99, (pt && pt.qty) | 0)), status: PART_ST[pt && pt.status] ? pt.status : "planned" };
+      const ne = one(pt && pt.name_en, 60);
+      if (ne) o.name_en = ne;
+      if (!o.model) delete o.model;
+      return o;
+    });
+    return { stages, parts };
+  }
+  async function fetchProject() {
+    const f = await getFile(CONFIG.projectPath);
+    state.projectSha = f.sha;
+    let data = {};
+    try { data = f.text ? JSON.parse(f.text) : {}; } catch (_) {}
+    state.project = cleanProject(data);
+    state.projDirty = false;
+    renderStages();
+    renderParts();
+  }
+  function field(tag, value, attrs, onInput) {
+    const n = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => n.setAttribute(k, v));
+    n.value = value == null ? "" : value;
+    n.addEventListener("input", () => { onInput(n.value); state.projDirty = true; });
+    return n;
+  }
+  function select(options, value, onChange) {
+    const s = document.createElement("select");
+    Object.entries(options).forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = label; o.selected = v === value;
+      s.appendChild(o);
+    });
+    s.addEventListener("change", () => { onChange(s.value); state.projDirty = true; });
+    return s;
+  }
+  function rowTools(list, i, rerender) {
+    const box = document.createElement("div");
+    box.className = "row-tools";
+    const mk = (txt, label, fn, dis) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = txt; b.title = label; b.setAttribute("aria-label", label); b.disabled = !!dis;
+      b.addEventListener("click", () => { fn(); state.projDirty = true; rerender(); });
+      return b;
+    };
+    const swap = (j) => () => { [list[i], list[j]] = [list[j], list[i]]; };
+    box.append(
+      mk("↑", "Wyżej", swap(i - 1), i === 0),
+      mk("↓", "Niżej", swap(i + 1), i === list.length - 1),
+      mk("✕", "Usuń", () => list.splice(i, 1))
+    );
+    return box;
+  }
+  function langLabel(t) { const s = document.createElement("span"); s.className = "row-lang"; s.textContent = t; return s; }
+  function renderStages() {
+    const ul = $("stage-list");
+    const list = state.project.stages;
+    ul.replaceChildren();
+    list.forEach((st, i) => {
+      const li = document.createElement("li");
+      li.className = "row-card";
+      li.dataset.status = st.status;
+      const head = document.createElement("div");
+      head.className = "row-head";
+      const left = document.createElement("div");
+      left.className = "flex items-center gap-3";
+      const num = document.createElement("span");
+      num.className = "row-num";
+      num.textContent = String(i + 1).padStart(2, "0");
+      left.append(num, select(STAGE_ST, st.status, (v) => {
+        // tylko jeden etap może być „teraz”
+        if (v === "now") list.forEach((o) => { if (o !== st && o.status === "now") o.status = "later"; });
+        st.status = v;
+        renderStages();
+      }));
+      head.append(left, rowTools(list, i, renderStages));
+      const pl = document.createElement("div"); pl.className = "row-grid two";
+      pl.append(field("input", st.title, { maxlength: 60, placeholder: "Nazwa etapu (PL)" }, (v) => (st.title = v)),
+                field("input", st.desc, { maxlength: 200, placeholder: "Opis (PL)" }, (v) => (st.desc = v)));
+      const en = document.createElement("div"); en.className = "row-grid two";
+      en.append(field("input", st.title_en, { maxlength: 60, placeholder: "Title (EN)" }, (v) => (st.title_en = v)),
+                field("input", st.desc_en, { maxlength: 200, placeholder: "Description (EN)" }, (v) => (st.desc_en = v)));
+      li.append(head, langLabel("Po polsku"), pl, langLabel("English"), en);
+      ul.appendChild(li);
+    });
+    $("add-stage").disabled = list.length >= CONFIG.maxStages;
+  }
+  function renderParts() {
+    const ul = $("part-list");
+    const list = state.project.parts;
+    ul.replaceChildren();
+    if (!list.length) {
+      const li = document.createElement("li");
+      li.className = "text-sm text-neutral-500";
+      li.textContent = "Brak części — sekcja na stronie jest ukryta.";
+      ul.appendChild(li);
+    }
+    list.forEach((pt, i) => {
+      const li = document.createElement("li");
+      li.className = "row-card";
+      const head = document.createElement("div");
+      head.className = "row-head";
+      const left = document.createElement("div");
+      left.className = "flex items-center gap-3";
+      const num = document.createElement("span");
+      num.className = "row-num";
+      num.textContent = String(i + 1).padStart(2, "0");
+      left.append(num, select(PART_ST, pt.status, (v) => (pt.status = v)));
+      head.append(left, rowTools(list, i, renderParts));
+      const g = document.createElement("div"); g.className = "row-grid part-grid";
+      g.append(
+        field("input", pt.name, { maxlength: 60, placeholder: "Co to (PL), np. Sensor" }, (v) => (pt.name = v)),
+        field("input", pt.name_en, { maxlength: 60, placeholder: "What (EN)" }, (v) => (pt.name_en = v)),
+        field("input", pt.model, { maxlength: 80, placeholder: "Model, np. Sony IMX…" }, (v) => (pt.model = v)),
+        field("input", pt.qty, { type: "number", min: 1, max: 99, "aria-label": "Ilość" }, (v) => (pt.qty = parseInt(v, 10) || 1))
+      );
+      li.append(head, g);
+      ul.appendChild(li);
+    });
+    $("add-part").disabled = list.length >= CONFIG.maxParts;
+  }
+  async function translateEmpty(list, pairs, out) {
+    let n = 0;
+    for (const o of list) {
+      for (const [from, to] of pairs) {
+        if (String(o[from] || "").trim() && !String(o[to] || "").trim()) { o[to] = (await translate(o[from])).slice(0, to.startsWith("desc") ? 200 : 60); n++; }
+      }
+    }
+    if (n) state.projDirty = true;
+    msg(out, n ? "Przetłumaczono pól: " + n + ". Sprawdź i zapisz." : "Nie ma pustych pól EN do przetłumaczenia.");
+  }
+  async function saveProject(kind, out) {
+    if (state.busy) return;
+    const data = cleanProject(state.project);
+    if (kind === "stages") {
+      if (data.stages.some((st) => !st.title)) return msg(out, "Każdy etap musi mieć nazwę po polsku.", true);
+      if (!data.stages.length) return msg(out, "Dodaj chociaż jeden etap.", true);
+      data.parts = data.parts.filter((pt) => pt.name); // niedokończone części nie blokują zapisu etapów
+    } else if (data.parts.some((pt) => !pt.name)) return msg(out, "Każda część musi mieć nazwę po polsku.", true);
+    setBusy(true);
+    msg(out, "Zapisuję…");
+    try {
+      const shas = await commitFiles({
+        texts: [{ path: CONFIG.projectPath, text: JSON.stringify(data, null, 2) + "\n", sha: state.projectSha }],
+        message: kind === "stages" ? "Panel: etapy budowy" : "Panel: lista części",
+      });
+      state.projectSha = shas[CONFIG.projectPath];
+      state.project = data;
+      state.projDirty = false;
+      renderStages();
+      renderParts();
+      msg(out, "Gotowe. Strona odświeży się za ok. minutę.");
+    } catch (e) {
+      msg(out, explain(e), true);
+      if (e.status === 409 || e.status === 422) await fetchProject().catch(() => {});
+    } finally {
+      setBusy(false);
+    }
+  }
+  function showTab(name) {
+    document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
+    ["posts", "stages", "parts"].forEach((t) => ($("tab-" + t).hidden = t !== name));
+  }
+
   function explain(e) {
     if (e.status === 401) return "Token wygasł albo został usunięty. Kliknij „Nie pamiętam hasła” i ustaw nowy.";
     if (e.status === 403) return "Brak uprawnień albo limit zapytań GitHuba. Spróbuj za chwilę.";
@@ -444,7 +705,8 @@
     renderList();
   }
   async function commitPosts(next, message, add, remove) {
-    state.postsSha = await commitFiles({ postsText: JSON.stringify(next, null, 2) + "\n", add: add || [], remove: remove || [], message });
+    const shas = await commitFiles({ texts: [{ path: CONFIG.postsPath, text: JSON.stringify(next, null, 2) + "\n", sha: state.postsSha }], add, remove, message });
+    state.postsSha = shas[CONFIG.postsPath];
     state.posts = next;
     renderList();
   }
@@ -474,6 +736,7 @@
       throw e;
     }
     await fetchPosts();
+    await fetchProject();
     saveSession();
     resetForm();
     show("editor-view");
@@ -589,10 +852,17 @@
     e.preventDefault();
     if (state.busy) return;
     const out = $("post-msg");
+    if ($("f-auto-en").checked && !$("f-title-en").value.trim() && !$("f-text-en").value.trim() && $("f-title").value.trim() && $("f-text").value.trim()) {
+      setBusy(true);
+      msg(out, "Tłumaczę na angielski…");
+      try { await translatePostFields(); }
+      catch (err) { msg($("translate-msg"), "Nie udało się przetłumaczyć — wpis pójdzie tylko po polsku. " + err.message, true); }
+      finally { setBusy(false); }
+    }
     let post;
     const add = [];
     try {
-      const raw = { date: $("f-date").value, title: $("f-title").value, text: $("f-text").value, title_en: $("f-title-en").value, text_en: $("f-text-en").value, tags: $("f-tags").value };
+      const raw = { date: $("f-date").value, title: $("f-title").value, text: $("f-text").value, title_en: $("f-title-en").value, text_en: $("f-text-en").value, tags: $("f-tags").value, en_auto: state.enAuto };
       post = buildPost(raw, state.editingId);
       // nowe zdjęcia dostają nazwę pliku od id wpisu + losowy kawałek
       const base = post.id.replace(/-[0-9a-f]{6}$/, "").slice(0, 40) || "wpis";
@@ -626,6 +896,44 @@
     }
   });
 
+  $("translate-post").addEventListener("click", async () => {
+    const out = $("translate-msg");
+    if (!$("f-title").value.trim() && !$("f-text").value.trim()) return msg(out, "Najpierw wpisz tytuł i treść po polsku.", true);
+    if (($("f-title-en").value.trim() || $("f-text-en").value.trim()) && !confirm("Nadpisać angielską wersję?")) return;
+    setBusy(true);
+    msg(out, "Tłumaczę…");
+    try { await translatePostFields(); msg(out, "Przetłumaczone. Przeczytaj i popraw, jeśli coś brzmi dziwnie."); }
+    catch (err) { msg(out, err.message, true); }
+    finally { setBusy(false); }
+  });
+  ["f-title-en", "f-text-en"].forEach((id) => $(id).addEventListener("input", () => (state.enAuto = false)));
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+  $("add-stage").addEventListener("click", () => {
+    if (state.project.stages.length >= CONFIG.maxStages) return;
+    state.project.stages.push({ status: "later", title: "", desc: "" });
+    state.projDirty = true;
+    renderStages();
+    const inputs = $("stage-list").querySelectorAll("li:last-child input");
+    if (inputs[0]) inputs[0].focus();
+  });
+  $("add-part").addEventListener("click", () => {
+    if (state.project.parts.length >= CONFIG.maxParts) return;
+    state.project.parts.push({ name: "", model: "", qty: 1, status: "planned" });
+    state.projDirty = true;
+    renderParts();
+    const inputs = $("part-list").querySelectorAll("li:last-child input");
+    if (inputs[0]) inputs[0].focus();
+  });
+  const withBusy = (fn) => async () => { if (state.busy) return; setBusy(true); try { await fn(); } catch (e) { msg(fn.out(), e.message, true); } finally { setBusy(false); } };
+  const trStages = async () => { await translateEmpty(state.project.stages, [["title", "title_en"], ["desc", "desc_en"]], $("stages-msg")); renderStages(); };
+  trStages.out = () => $("stages-msg");
+  const trParts = async () => { await translateEmpty(state.project.parts, [["name", "name_en"]], $("parts-msg")); renderParts(); };
+  trParts.out = () => $("parts-msg");
+  $("translate-stages").addEventListener("click", withBusy(trStages));
+  $("translate-parts").addEventListener("click", withBusy(trParts));
+  $("save-stages").addEventListener("click", () => saveProject("stages", $("stages-msg")));
+  $("save-parts").addEventListener("click", () => saveProject("parts", $("parts-msg")));
+
   $("f-images").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
   const drop = $("img-drop");
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("is-over"); }));
@@ -638,7 +946,7 @@
   });
   $("post-form").addEventListener("input", () => (state.dirty = true));
   window.addEventListener("beforeunload", (e) => {
-    if (state.dirty && state.token) { e.preventDefault(); e.returnValue = ""; }
+    if ((state.dirty || state.projDirty) && state.token) { e.preventDefault(); e.returnValue = ""; }
   });
 
   $("forgot").addEventListener("click", () => {

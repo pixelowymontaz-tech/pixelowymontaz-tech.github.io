@@ -113,6 +113,10 @@ const SOCIAL = {
     text.className += " mt-3 max-w-2xl leading-relaxed text-neutral-600" + (short ? " line-clamp-3" : "");
     body.appendChild(text);
 
+    if (!short && lang() === "en" && p.en_auto && p.title_en) {
+      body.appendChild(el("p", "post-auto", I18N.t("post.auto")));
+    }
+
     const imgs = postImages(p);
     if (imgs.length) body.appendChild(renderGallery(imgs, loc.title, short));
 
@@ -275,6 +279,78 @@ const SOCIAL = {
         containers.forEach((c) => c.replaceChildren(el("p", "py-9 text-neutral-500", I18N.t("posts.error"))));
       });
     document.addEventListener("movo:lang", renderAll);
+  }
+
+  // ---------- Etapy i części (project.json, edytowane w panelu) ----------
+  const STAGE_ST = ["done", "now", "later"];
+  const PART_ST = ["planned", "ordered", "have"];
+  const txt = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+  let project = null;
+
+  function renderProject() {
+    if (!project) return;
+    const en = lang() === "en";
+    const pick = (o, k, max) => txt(en ? o[k + "_en"] || o[k] : o[k] || o[k + "_en"], max);
+
+    const stages = (Array.isArray(project.stages) ? project.stages : [])
+      .filter((st) => st && (st.title || st.title_en))
+      .slice(0, 8);
+    document.querySelectorAll("[data-stages]").forEach((ol) => {
+      if (!stages.length) return;
+      ol.replaceChildren(
+        ...stages.map((st, i) => {
+          const status = STAGE_ST.includes(st.status) ? st.status : "later";
+          const li = el("li", "stage reveal is-visible");
+          li.dataset.stage = status;
+          const top = el("div", "flex items-center justify-between");
+          top.append(el("span", "stage-num", String(i + 1).padStart(2, "0")), el("span", "stage-mark"));
+          li.append(
+            top,
+            el("p", "stage-label", I18N.t("st." + status)),
+            el("h3", "mt-1 font-display text-xl font-semibold tracking-tight", pick(st, "title", 60)),
+            el("p", "stage-desc", pick(st, "desc", 200))
+          );
+          return li;
+        })
+      );
+      // siatka dopasowuje się do liczby etapów
+      // do 5 etapów w jednym rzędzie, więcej — w dwóch równych rzędach
+      ol.style.setProperty("--stage-cols", String(stages.length <= 5 ? stages.length : Math.ceil(stages.length / 2)));
+      ol.classList.add("stages-dyn");
+    });
+    const now = stages.find((st) => st.status === "now");
+    document.querySelectorAll("[data-now-stage]").forEach((n) => {
+      if (now) n.textContent = pick(now, "title", 60);
+    });
+
+    const parts = (Array.isArray(project.parts) ? project.parts : []).filter((pt) => pt && (pt.name || pt.name_en)).slice(0, 40);
+    document.querySelectorAll("[data-parts]").forEach((ul) => {
+      const block = ul.closest("[data-parts-block]");
+      if (block) block.hidden = !parts.length;
+      ul.replaceChildren(
+        ...parts.map((pt) => {
+          const status = PART_ST.includes(pt.status) ? pt.status : "planned";
+          const li = el("li", "part");
+          li.dataset.status = status;
+          const main = el("div", "part-main");
+          main.appendChild(el("span", "part-name", pick(pt, "name", 60)));
+          const model = txt(pt.model, 80);
+          if (model) main.appendChild(el("span", "part-model", model));
+          const qty = Math.max(1, Math.min(99, pt.qty | 0));
+          li.append(main, el("span", "part-qty", qty > 1 ? "×" + qty : ""), el("span", "part-status", I18N.t("parts." + status)));
+          return li;
+        })
+      );
+    });
+  }
+  if (document.querySelector("[data-stages],[data-parts],[data-now-stage]")) {
+    fetch("project.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === "object") { project = data; renderProject(); }
+      })
+      .catch(() => {});
+    document.addEventListener("movo:lang", renderProject);
   }
 
   // ---------- Odblask na szkle ----------

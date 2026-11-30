@@ -1,0 +1,40 @@
+{
+  "stages": [
+    {
+      "status": "now",
+      "title": "Planowanie",
+      "desc": "Wybór części, schemat, plan całości.",
+      "title_en": "Planning",
+      "desc_en": "Picking parts, the schematic, a plan for the whole thing."
+    },
+    {
+      "status": "later",
+      "title": "Płytka PCB",
+      "desc": "Layout, zamówienie, lutowanie pierwszej wersji.",
+      "title_en": "PCB",
+      "desc_en": "Layout, ordering, soldering the first version."
+    },
+    {
+      "status": "later",
+      "title": "Uruchomienie",
+      "desc": "Pierwszy obraz z sensora. Albo pierwszy dym.",
+      "title_en": "Bring-up",
+      "desc_en": "First image from the sensor. Or the first smoke."
+    },
+    {
+      "status": "later",
+      "title": "Obudowa",
+      "desc": "Coś, w czym to wszystko się zmieści.",
+      "title_en": "Enclosure",
+      "desc_en": "Something to fit it all in."
+    },
+    {
+      "status": "later",
+      "title": "Software",
+      "desc": "Sklejanie obrazu z dwóch obiektywów w panoramę.",
+      "title_en": "Software",
+      "desc_en": "Stitching two lenses into one panorama."
+    }
+  ],
+  "parts": []
+}
