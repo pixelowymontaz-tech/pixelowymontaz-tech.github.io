@@ -860,3 +860,39 @@ article[id] { scroll-margin-top: 96px; }
   .lg, .lg.lg-on { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: rgba(255, 255, 255, 0.9); }
   .lg.glass-dark { background: rgba(30, 30, 30, 0.95); }
 }
+
+/* ---------- Liquid glass — mocniej ---------- */
+/* siła załamania (liquid.js czyta --lg-strength) i tęczowe krawędzie (--lg-chroma) */
+.lg { --lg-strength: 1.7; --lg-chroma: 1; }
+.glass-nav.lg { --lg-strength: 1.1; --lg-chroma: 1; }
+.lightbox-btn.lg { --lg-strength: 1.4; --lg-chroma: 1; }
+.lg.lg-on:not(.glass-nav):not(.glass-dark):not(.lightbox-btn) {
+  -webkit-backdrop-filter: blur(3px) var(--lg-filter) saturate(200%) brightness(1.05);
+  backdrop-filter: blur(3px) var(--lg-filter) saturate(200%) brightness(1.05);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.06));
+}
+.lg.glass-dark.lg-on {
+  -webkit-backdrop-filter: blur(4px) var(--lg-filter) saturate(170%) brightness(1.15);
+  backdrop-filter: blur(4px) var(--lg-filter) saturate(170%) brightness(1.15);
+}
+
+/* połysk, który wędruje po krawędzi za kursorem */
+.lg::before {
+  background:
+    radial-gradient(320px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.6), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 38%);
+}
+.lg.glass-dark::before,
+.glass-nav.lg.on-dark::before {
+  background:
+    radial-gradient(320px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 40%);
+}
+
+/* „galaretka” — karty sprężynują po najechaniu */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lg.lift { transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.4s ease; }
+  .lg.lift.is-visible:hover { transform: translateY(-6px) scale(1.025); }
+  .reveal.lg.is-visible:not(.lift):not(.glass-nav) { transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.9s ease; }
+  .reveal.lg.is-visible:not(.lift):not(.glass-nav):hover { transform: scale(1.015); }
+}

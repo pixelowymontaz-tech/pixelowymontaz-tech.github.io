@@ -76,17 +76,20 @@
   }
 
   function apply(el) {
-    const rect = el.getBoundingClientRect();
-    const w = Math.round(rect.width), h = Math.round(rect.height);
+    // rozmiar bez transformacji (np. obrót karty) — filtr działa w układzie elementu
+    const w = el.offsetWidth, h = el.offsetHeight;
     if (w < 8 || h < 8 || w * h > 1600 * 900) return;
-    const key = w + "x" + h;
+    const cs = getComputedStyle(el);
+    const strength = Math.max(0.3, Math.min(2.5, parseFloat(cs.getPropertyValue("--lg-strength")) || 1));
+    const chroma = parseFloat(cs.getPropertyValue("--lg-chroma")) > 0;
+    const key = w + "x" + h + ":" + strength + ":" + chroma;
     if (el.dataset.lgKey === key) return;
     el.dataset.lgKey = key;
 
     const r = radiusOf(el, w, h);
     // szerokość „soczewki” przy krawędzi i siła przesunięcia — łagodnie, żeby nie psuć czytelności
-    const bezel = Math.max(8, Math.min(22, Math.min(w, h) * 0.28));
-    const scale = Math.round(bezel * 1.3);
+    const bezel = Math.max(8, Math.min(22 * strength, Math.min(w, h) * 0.28 * Math.min(strength, 1.4)));
+    const scale = Math.round(bezel * 1.3 * strength);
 
     let id = el.dataset.lgId;
     if (!id) { id = "lg-" + ++uid; el.dataset.lgId = id; }
@@ -108,13 +111,46 @@
     im.setAttribute("height", String(h));
     im.setAttribute("preserveAspectRatio", "none");
     im.setAttribute("result", "map");
-    const dm = document.createElementNS(NS, "feDisplacementMap");
-    dm.setAttribute("in", "SourceGraphic");
-    dm.setAttribute("in2", "map");
-    dm.setAttribute("scale", String(scale));
-    dm.setAttribute("xChannelSelector", "R");
-    dm.setAttribute("yChannelSelector", "G");
-    f.append(im, dm);
+    const disp = (sc, result) => {
+      const dm = document.createElementNS(NS, "feDisplacementMap");
+      dm.setAttribute("in", "SourceGraphic");
+      dm.setAttribute("in2", "map");
+      dm.setAttribute("scale", String(sc));
+      dm.setAttribute("xChannelSelector", "R");
+      dm.setAttribute("yChannelSelector", "G");
+      if (result) dm.setAttribute("result", result);
+      return dm;
+    };
+    f.appendChild(im);
+    if (!chroma) {
+      f.appendChild(disp(scale));
+    } else {
+      // rozszczepienie kolorów: czerwony, zielony i niebieski zakrzywiają się trochę inaczej
+      const only = (src, row, result) => {
+        const m = document.createElementNS(NS, "feColorMatrix");
+        m.setAttribute("in", src);
+        m.setAttribute("type", "matrix");
+        const rows = ["0 0 0 0 0", "0 0 0 0 0", "0 0 0 0 0"];
+        rows[row] = ["1 0 0 0 0", "0 1 0 0 0", "0 0 1 0 0"][row];
+        m.setAttribute("values", rows.join(" ") + " 0 0 0 1 0");
+        m.setAttribute("result", result);
+        return m;
+      };
+      const blend = (a, b, result) => {
+        const n = document.createElementNS(NS, "feBlend");
+        n.setAttribute("in", a);
+        n.setAttribute("in2", b);
+        n.setAttribute("mode", "screen");
+        if (result) n.setAttribute("result", result);
+        return n;
+      };
+      f.append(
+        disp(Math.round(scale * 1.04), "dr"), only("dr", 0, "r"),
+        disp(scale, "dg"), only("dg", 1, "g"),
+        disp(Math.round(scale * 0.96), "db"), only("db", 2, "b"),
+        blend("r", "g", "rg"), blend("rg", "b")
+      );
+    }
     defs.appendChild(f);
 
     el.style.setProperty("--lg-filter", "url(#" + id + ")");

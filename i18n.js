@@ -219,7 +219,7 @@
     box.id = "lang-offer";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "Wybór języka");
-    box.className = "glass glass-nav fixed inset-x-3 bottom-3 z-[70] mx-auto flex max-w-md flex-col gap-3 rounded-[24px] p-5 text-sm sm:bottom-6 sm:flex-row sm:items-center";
+    box.className = "glass glass-nav lg fixed inset-x-3 bottom-3 z-[70] mx-auto flex max-w-md flex-col gap-3 rounded-[24px] p-5 text-sm sm:bottom-6 sm:flex-row sm:items-center";
 
     const txt = document.createElement("p");
     txt.className = "flex-1 leading-snug text-neutral-800";
