@@ -899,3 +899,44 @@ article[id] { scroll-margin-top: 96px; }
   .reveal.lg.is-visible:not(.lift):not(.glass-nav) { transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.9s ease; }
   .reveal.lg.is-visible:not(.lift):not(.glass-nav):hover { transform: scale(1.015); }
 }
+
+/* ---------- Animacje ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* litery dużych napisów wjeżdżają po kolei (main.js dzieli napis na litery) */
+  .wm-ch {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(0.45em) rotate(4deg);
+    transition: opacity 0.7s ease, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: calc(var(--i) * 55ms + 80ms);
+  }
+  .wm-in .wm-ch { opacity: 1; transform: none; }
+  .footer-mark .wm-ch { transition-delay: calc(var(--i) * 45ms); }
+
+  /* menu zjeżdża z góry */
+  header > .glass-nav { animation: nav-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.15s backwards; }
+  @keyframes nav-in { from { opacity: 0; transform: translateY(-120%) scale(0.96); } }
+
+  /* licznik dni wskakuje */
+  .build-day:not([hidden]) { animation: pop-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s backwards; }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.6); } }
+
+  /* błysk przelatujący po aktualnym etapie */
+  .stage[data-stage="now"] { overflow: hidden; }
+  .stage[data-stage="now"]::after {
+    content: "";
+    position: absolute;
+    inset: -40% auto -40% 0;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+    transform: translateX(-160%) skewX(-12deg);
+    animation: sweep 4.5s ease-in-out 1.2s infinite;
+    pointer-events: none;
+  }
+  @keyframes sweep { 0% { transform: translateX(-160%) skewX(-12deg); } 45%, 100% { transform: translateX(380%) skewX(-12deg); } }
+
+  /* przyciski w powiększeniu wskakują */
+  .lightbox-btn { animation: pop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s backwards; }
+  .lightbox-prev, .lightbox-next { animation-name: pop-in-y; }
+  @keyframes pop-in-y { from { opacity: 0; transform: translateY(-50%) scale(0.6); } to { transform: translateY(-50%); } }
+}

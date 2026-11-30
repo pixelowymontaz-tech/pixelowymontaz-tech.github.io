@@ -168,6 +168,9 @@ const SOCIAL = {
     function show() {
       const im = imgs[idx];
       img.src = im.src;
+      if (!reduced && img.animate) {
+        img.animate([{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+      }
       warm(idx + 1);
       warm(idx - 1);
       img.alt = im.alt || title;
@@ -299,6 +302,21 @@ const SOCIAL = {
   const txt = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
   let project = null;
 
+  // licznik dni: liczy od zera do wyniku przy pierwszym pokazaniu, potem już tylko podmienia tekst
+  let counted = false;
+  function countUp(label, day) {
+    const fmt = (v) => I18N.t("day.label").replace("{n}", v.toLocaleString(lang() === "pl" ? "pl-PL" : "en-GB"));
+    if (counted || reduced || day < 3) { label.textContent = fmt(day); return; }
+    counted = true;
+    const t0 = performance.now(), T = Math.min(1400, 500 + day * 12);
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / T);
+      label.textContent = fmt(Math.round(day * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function renderProject() {
     if (!project) return;
     const en = lang() === "en";
@@ -312,7 +330,8 @@ const SOCIAL = {
       ol.replaceChildren(
         ...stages.map((st, i) => {
           const status = STAGE_ST.includes(st.status) ? st.status : "later";
-          const li = el("li", "stage reveal is-visible");
+          const li = el("li", "stage reveal");
+          li.style.transitionDelay = i * 70 + "ms";
           li.dataset.stage = status;
           const top = el("div", "flex items-center justify-between");
           top.append(el("span", "stage-num", String(i + 1).padStart(2, "0")), el("span", "stage-mark"));
@@ -329,6 +348,7 @@ const SOCIAL = {
       // do 5 etapów w jednym rzędzie, więcej — w dwóch równych rzędach
       ol.style.setProperty("--stage-cols", String(stages.length <= 5 ? stages.length : Math.ceil(stages.length / 2)));
       ol.classList.add("stages-dyn");
+      observe(ol);
     });
     // licznik dni budowy — tylko gdy jest data startu i już minęła (dzień startu = dzień 1)
     const m = typeof project.start === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(project.start);
@@ -341,7 +361,7 @@ const SOCIAL = {
     document.querySelectorAll("[data-build-day]").forEach((n) => {
       n.hidden = !(day >= 1 && day < 100000);
       const label = n.querySelector("[data-build-day-text]");
-      if (label && !n.hidden) label.textContent = I18N.t("day.label").replace("{n}", day.toLocaleString(lang() === "pl" ? "pl-PL" : "en-GB"));
+      if (label && !n.hidden) countUp(label, day);
     });
 
     const now = stages.find((st) => st.status === "now");
@@ -354,9 +374,10 @@ const SOCIAL = {
       const block = ul.closest("[data-parts-block]");
       if (block) block.hidden = !parts.length;
       ul.replaceChildren(
-        ...parts.map((pt) => {
+        ...parts.map((pt, i) => {
           const status = PART_ST.includes(pt.status) ? pt.status : "planned";
-          const li = el("li", "part");
+          const li = el("li", "part reveal");
+          li.style.transitionDelay = Math.min(i, 10) * 50 + "ms";
           li.dataset.status = status;
           const main = el("div", "part-main");
           main.appendChild(el("span", "part-name", pick(pt, "name", 60)));
@@ -367,6 +388,7 @@ const SOCIAL = {
           return li;
         })
       );
+      observe(ul);
     });
   }
   if (document.querySelector("[data-stages],[data-parts],[data-now-stage],[data-build-day]")) {
@@ -377,6 +399,56 @@ const SOCIAL = {
       })
       .catch(() => {});
     document.addEventListener("movo:lang", renderProject);
+  }
+
+  // ---------- Duże napisy: litery wjeżdżają po kolei ----------
+  // Każda litera dostaje własny <span>; czytniki ekranu czytają cały napis z aria-label.
+  function splitLetters(box) {
+    if (box.dataset.split) return;
+    box.dataset.split = "1";
+    if (!box.hasAttribute("aria-hidden")) box.setAttribute("aria-label", box.textContent.replace(/\s+/g, " ").trim());
+    let i = 0;
+    const walk = (node) => {
+      [...node.childNodes].forEach((ch) => {
+        if (ch.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          [...ch.textContent].forEach((c) => {
+            if (/\s/.test(c)) { frag.appendChild(document.createTextNode(c)); return; }
+            const s = el("span", "wm-ch", c);
+            s.style.setProperty("--i", i++);
+            s.setAttribute("aria-hidden", "true");
+            frag.appendChild(s);
+          });
+          ch.replaceWith(frag);
+        } else if (ch.nodeType === 1) walk(ch);
+      });
+    };
+    walk(box);
+  }
+  if (!reduced) {
+    const marks = document.querySelectorAll("[data-lens-text], .footer-mark");
+    marks.forEach(splitLetters);
+    const mio = "IntersectionObserver" in window
+      ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("wm-in"); mio.unobserve(e.target); } }), { threshold: 0.2 })
+      : null;
+    marks.forEach((m) => (mio ? mio.observe(m) : m.classList.add("wm-in")));
+
+    // paralaksa: napis na górze odpływa wolniej niż strona i blednie
+    const hero = document.querySelector("[data-lens-text]");
+    const host = hero && hero.closest("[data-lens-host]");
+    if (hero && host) {
+      let ticking = false;
+      const update = () => {
+        ticking = false;
+        const y = window.scrollY, h = host.offsetHeight;
+        if (y > h) return;
+        const k = y / h;
+        hero.style.transition = "none";
+        hero.style.translate = "0 " + (y * 0.35).toFixed(1) + "px";
+        hero.style.opacity = String(Math.max(0, 1 - k * 1.4).toFixed(3));
+      };
+      window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    }
   }
 
   // ---------- Odblask na szkle ----------
