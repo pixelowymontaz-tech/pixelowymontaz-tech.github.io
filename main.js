@@ -318,6 +318,20 @@ const SOCIAL = {
       ol.style.setProperty("--stage-cols", String(stages.length <= 5 ? stages.length : Math.ceil(stages.length / 2)));
       ol.classList.add("stages-dyn");
     });
+    // licznik dni budowy — tylko gdy jest data startu i już minęła (dzień startu = dzień 1)
+    const m = typeof project.start === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(project.start);
+    let day = 0;
+    if (m) {
+      const t = new Date();
+      const today = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+      day = Math.floor((today - Date.UTC(+m[1], m[2] - 1, +m[3])) / 86400000) + 1;
+    }
+    document.querySelectorAll("[data-build-day]").forEach((n) => {
+      n.hidden = !(day >= 1 && day < 100000);
+      const label = n.querySelector("[data-build-day-text]");
+      if (label && !n.hidden) label.textContent = I18N.t("day.label").replace("{n}", day.toLocaleString(lang() === "pl" ? "pl-PL" : "en-GB"));
+    });
+
     const now = stages.find((st) => st.status === "now");
     document.querySelectorAll("[data-now-stage]").forEach((n) => {
       if (now) n.textContent = pick(now, "title", 60);
@@ -343,7 +357,7 @@ const SOCIAL = {
       );
     });
   }
-  if (document.querySelector("[data-stages],[data-parts],[data-now-stage]")) {
+  if (document.querySelector("[data-stages],[data-parts],[data-now-stage],[data-build-day]")) {
     fetch("project.json", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {

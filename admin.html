@@ -170,6 +170,18 @@
 
       <!-- ETAPY -->
       <div id="tab-stages" hidden>
+        <div class="glass glass-panel mb-6 rounded-[28px] p-6 sm:p-8">
+          <h2 class="font-display text-xl font-bold tracking-tight">Licznik dni budowy</h2>
+          <p id="day-status" class="mt-2 text-sm text-neutral-600"></p>
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <input id="day-start" type="date" aria-label="Data startu" class="rounded-xl border border-black/10 bg-white/70 px-3 py-2 text-sm outline-none focus:border-black" />
+            <button type="button" id="day-today" class="admin-btn">Wystartuj dziś</button>
+            <button type="button" id="day-save" class="admin-btn">Zapisz datę</button>
+            <button type="button" id="day-off" class="admin-btn">Wyłącz licznik</button>
+          </div>
+          <p id="day-msg" class="mt-3 min-h-[1.25rem] text-sm text-neutral-600" role="status"></p>
+        </div>
+
         <div class="glass glass-panel rounded-[28px] p-6 sm:p-8">
           <h1 class="font-display text-3xl font-bold tracking-tight">Etapy budowy</h1>
           <p class="mt-2 text-sm text-neutral-600">Status „teraz” = czarna karta na stronie i status na legitymacji. Max 8 etapów.</p>

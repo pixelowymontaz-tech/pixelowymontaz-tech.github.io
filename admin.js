@@ -252,7 +252,7 @@
   }
   function setBusy(b) {
     state.busy = b;
-    ["save-btn", "save-stages", "save-parts", "translate-post", "translate-stages", "translate-parts"].forEach((id) => ($(id).disabled = b));
+    ["save-btn", "save-stages", "save-parts", "day-today", "day-save", "day-off", "translate-post", "translate-stages", "translate-parts"].forEach((id) => ($(id).disabled = b));
     document.querySelectorAll("[data-action]").forEach((x) => (x.disabled = b));
   }
   function resetForm() {
@@ -532,7 +532,9 @@
       if (!o.model) delete o.model;
       return o;
     });
-    return { stages, parts };
+    const out = { stages, parts };
+    if (typeof d.start === "string" && validDate(d.start)) out.start = d.start;
+    return out;
   }
   async function fetchProject() {
     const f = await getFile(CONFIG.projectPath);
@@ -543,6 +545,26 @@
     state.projDirty = false;
     renderStages();
     renderParts();
+    renderDay();
+  }
+  function localToday() {
+    const t = new Date();
+    return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+  }
+  function renderDay() {
+    const start = state.project.start;
+    $("day-start").value = start || "";
+    $("day-off").hidden = !start;
+    let text = "Licznik jest wyłączony — na stronie nic się nie pokazuje. Ustaw datę startu albo kliknij „Wystartuj dziś”.";
+    if (start) {
+      const [y, m, d] = start.split("-").map(Number);
+      const [ty, tm, td] = localToday().split("-").map(Number);
+      const day = Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000) + 1;
+      text = day >= 1
+        ? "Licznik działa od " + start + ". Dziś na stronie: „Dzień " + day + " budowy”."
+        : "Licznik wystartuje " + start + ". Do tego dnia na stronie nic się nie pokazuje.";
+    }
+    $("day-status").textContent = text;
   }
   function field(tag, value, attrs, onInput) {
     const n = document.createElement(tag);
@@ -659,7 +681,10 @@
   async function saveProject(kind, out) {
     if (state.busy) return;
     const data = cleanProject(state.project);
-    if (kind === "stages") {
+    if (kind === "day") {
+      data.parts = data.parts.filter((pt) => pt.name);
+      data.stages = data.stages.filter((st) => st.title);
+    } else if (kind === "stages") {
       if (data.stages.some((st) => !st.title)) return msg(out, "Każdy etap musi mieć nazwę po polsku.", true);
       if (!data.stages.length) return msg(out, "Dodaj chociaż jeden etap.", true);
       data.parts = data.parts.filter((pt) => pt.name); // niedokończone części nie blokują zapisu etapów
@@ -669,13 +694,14 @@
     try {
       const shas = await commitFiles({
         texts: [{ path: CONFIG.projectPath, text: JSON.stringify(data, null, 2) + "\n", sha: state.projectSha }],
-        message: kind === "stages" ? "Panel: etapy budowy" : "Panel: lista części",
+        message: kind === "day" ? (data.start ? "Panel: start licznika dni (" + data.start + ")" : "Panel: wyłącz licznik dni") : kind === "stages" ? "Panel: etapy budowy" : "Panel: lista części",
       });
       state.projectSha = shas[CONFIG.projectPath];
       state.project = data;
       state.projDirty = false;
       renderStages();
       renderParts();
+      renderDay();
       msg(out, "Gotowe. Strona odświeży się za ok. minutę.");
     } catch (e) {
       msg(out, explain(e), true);
@@ -931,6 +957,22 @@
   trParts.out = () => $("parts-msg");
   $("translate-stages").addEventListener("click", withBusy(trStages));
   $("translate-parts").addEventListener("click", withBusy(trParts));
+  $("day-today").addEventListener("click", () => {
+    if (state.project.start && !confirm("Licznik już działa od " + state.project.start + ". Zacząć liczyć od dziś?")) return;
+    state.project.start = localToday();
+    saveProject("day", $("day-msg"));
+  });
+  $("day-save").addEventListener("click", () => {
+    const v = $("day-start").value;
+    if (!validDate(v)) return msg($("day-msg"), "Wybierz datę startu.", true);
+    state.project.start = v;
+    saveProject("day", $("day-msg"));
+  });
+  $("day-off").addEventListener("click", () => {
+    if (!confirm("Wyłączyć licznik? Zniknie ze strony.")) return;
+    delete state.project.start;
+    saveProject("day", $("day-msg"));
+  });
   $("save-stages").addEventListener("click", () => saveProject("stages", $("stages-msg")));
   $("save-parts").addEventListener("click", () => saveProject("parts", $("parts-msg")));
 
