@@ -61,6 +61,7 @@ const SOCIAL = {
       .slice(0, 8)
       .map((im) => ({
         src: im.src,
+        thumb: typeof im.thumb === "string" && IMG_RE.test(im.thumb) ? im.thumb : "",
         w: Math.max(1, Math.min(4000, im.w | 0)) || 4,
         h: Math.max(1, Math.min(4000, im.h | 0)) || 3,
         alt: typeof im.alt === "string" ? im.alt.slice(0, 160) : "",
@@ -76,7 +77,14 @@ const SOCIAL = {
       b.type = "button";
       b.setAttribute("aria-label", (im.alt || title) + " — " + I18N.t("photo.open"));
       const img = el("img");
-      img.src = im.src;
+      // kafelek bierze miniaturę; duży ekran przy jednym zdjęciu może wziąć pełne
+      if (im.thumb) {
+        img.srcset = im.thumb + " 800w, " + im.src + " " + Math.max(im.w, im.h) + "w";
+        img.sizes = shown.length === 1 ? "(min-width: 768px) 672px, 100vw" : "(min-width: 640px) 224px, 50vw";
+        img.src = im.thumb;
+      } else {
+        img.src = im.src;
+      }
       img.alt = im.alt || title;
       img.width = im.w;
       img.height = im.h;
@@ -155,9 +163,13 @@ const SOCIAL = {
     if (!many) { prev.hidden = true; next.hidden = true; }
     box.append(fig, prev, next, close);
 
+    // następne i poprzednie zdjęcie ładuje się w tle, żeby przełączanie było natychmiastowe
+    const warm = (i) => { if (many) new Image().src = imgs[(i + imgs.length) % imgs.length].src; };
     function show() {
       const im = imgs[idx];
       img.src = im.src;
+      warm(idx + 1);
+      warm(idx - 1);
       img.alt = im.alt || title;
       cap.textContent = (im.alt ? im.alt + "  ·  " : "") + (many ? idx + 1 + " / " + imgs.length : "");
       cap.hidden = !cap.textContent;
@@ -368,15 +380,35 @@ const SOCIAL = {
   }
 
   // ---------- Odblask na szkle ----------
-  if (!reduced && window.matchMedia("(pointer: fine)").matches) {
+  // Aktualizujemy tylko szkło widoczne na ekranie i najwyżej raz na klatkę.
+  if (!reduced && window.matchMedia("(pointer: fine)").matches && "IntersectionObserver" in window) {
+    const visible = new Set();
+    const vio = new IntersectionObserver((entries) =>
+      entries.forEach((en) => (en.isIntersecting ? visible.add(en.target) : visible.delete(en.target)))
+    );
+    const track = () => document.querySelectorAll(".glass").forEach((g) => {
+      if (g.dataset.glare) return;
+      g.dataset.glare = "1";
+      vio.observe(g);
+    });
+    track();
+    // szkło dodawane później (okienko języka, powiększenie zdjęcia)
+    new MutationObserver(track).observe(document.body, { childList: true });
+    let px = 0, py = 0, queued = false;
+    const paint = () => {
+      queued = false;
+      visible.forEach((g) => {
+        const r = g.getBoundingClientRect();
+        g.style.setProperty("--mx", px - r.left + "px");
+        g.style.setProperty("--my", py - r.top + "px");
+      });
+    };
     document.addEventListener(
       "pointermove",
       (e) => {
-        document.querySelectorAll(".glass").forEach((g) => {
-          const r = g.getBoundingClientRect();
-          g.style.setProperty("--mx", e.clientX - r.left + "px");
-          g.style.setProperty("--my", e.clientY - r.top + "px");
-        });
+        px = e.clientX;
+        py = e.clientY;
+        if (!queued && visible.size) { queued = true; requestAnimationFrame(paint); }
       },
       { passive: true }
     );

@@ -25,6 +25,8 @@
     maxImages: 8,
     imgMaxSide: 1600,
     imgQuality: 0.84,
+    thumbMaxSide: 800,
+    thumbQuality: 0.78,
     imgMaxInput: 30 * 1024 * 1024,
   };
 
@@ -196,6 +198,7 @@
       .slice(0, CONFIG.maxImages)
       .map((im) => {
         const o = { src: im.src, w: Math.max(1, Math.min(4000, im.w | 0)), h: Math.max(1, Math.min(4000, im.h | 0)) };
+        if (typeof im.thumb === "string" && IMG_RE.test(im.thumb)) o.thumb = im.thumb;
         const alt = clean(im.alt, 120).replace(/\n/g, " ");
         if (alt) o.alt = alt;
         return o;
@@ -328,7 +331,7 @@
     $("f-title-en").value = p.title_en || "";
     $("f-text-en").value = p.text_en || "";
     $("f-tags").value = p.tags.join(", ");
-    state.images = (p.images || []).map((im) => ({ ...im, preview: im.src }));
+    state.images = (p.images || []).map((im) => ({ ...im, preview: im.thumb || im.src }));
     state.enAuto = !!p.en_auto;
     // przy edycji nie nadpisujemy po cichu angielskiej wersji
     $("f-auto-en").checked = !p.title_en;
@@ -373,7 +376,17 @@
     ctx.drawImage(bmp, 0, 0, w, h);
     if (bmp.close) bmp.close();
     const dataUrl = c.toDataURL("image/jpeg", CONFIG.imgQuality);
-    return { preview: dataUrl, b64: dataUrl.slice(dataUrl.indexOf(",") + 1), w, h, alt: "" };
+    // miniatura do kafelków na stronie (pełne zdjęcie ładuje się dopiero w powiększeniu)
+    const kt = Math.min(1, CONFIG.thumbMaxSide / Math.max(w, h));
+    const tw = Math.max(1, Math.round(w * kt)), th = Math.max(1, Math.round(h * kt));
+    const t = document.createElement("canvas");
+    t.width = tw; t.height = th;
+    const tctx = t.getContext("2d");
+    tctx.imageSmoothingQuality = "high";
+    tctx.drawImage(c, 0, 0, tw, th);
+    const thumbUrl = t.toDataURL("image/jpeg", CONFIG.thumbQuality);
+    const b64 = (u) => u.slice(u.indexOf(",") + 1);
+    return { preview: thumbUrl, b64: b64(dataUrl), thumbB64: b64(thumbUrl), w, h, alt: "" };
   }
   async function addFiles(files) {
     files = Array.from(files || []);
@@ -742,7 +755,7 @@
     if (!confirm("Usunąć wpis „" + p.title + "”?")) return;
     setBusy(true);
     try {
-      await commitPosts(state.posts.filter((x) => x.id !== id), "Usuń wpis: " + p.title, [], (p.images || []).map((im) => im.src));
+      await commitPosts(state.posts.filter((x) => x.id !== id), "Usuń wpis: " + p.title, [], (p.images || []).flatMap((im) => [im.src, im.thumb].filter(Boolean)));
       if (state.editingId === id) resetForm();
       msg($("post-msg"), "Usunięto. Strona odświeży się za ok. minutę.");
     } catch (e) {
@@ -894,9 +907,10 @@
       const base = post.id.replace(/-[0-9a-f]{6}$/, "").slice(0, 40) || "wpis";
       const imgs = state.images.map((im) => {
         if (!im.b64) return im;
-        const path = CONFIG.imgDir + "/" + base + "-" + rndHex(4) + ".jpg";
-        add.push({ path, b64: im.b64 });
-        return { src: path, w: im.w, h: im.h, alt: im.alt };
+        const name = CONFIG.imgDir + "/" + base + "-" + rndHex(4);
+        add.push({ path: name + ".jpg", b64: im.b64 });
+        add.push({ path: name + "-t.jpg", b64: im.thumbB64 });
+        return { src: name + ".jpg", thumb: name + "-t.jpg", w: im.w, h: im.h, alt: im.alt };
       });
       post = buildPost({ ...raw, images: imgs }, post.id);
     } catch (err) {
@@ -904,8 +918,9 @@
     }
     const editing = !!state.editingId;
     const before = editing ? (state.posts.find((p) => p.id === post.id) || {}).images || [] : [];
-    const keep = new Set((post.images || []).map((im) => im.src));
-    const remove = before.map((im) => im.src).filter((src) => !keep.has(src));
+    const files = (list) => list.flatMap((im) => [im.src, im.thumb].filter(Boolean));
+    const keep = new Set(files(post.images || []));
+    const remove = files(before).filter((f) => !keep.has(f));
     const next = editing ? state.posts.map((p) => (p.id === post.id ? post : p)) : [post, ...state.posts];
     next.sort((a, b) => b.date.localeCompare(a.date));
     setBusy(true);

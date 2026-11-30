@@ -864,7 +864,10 @@ article[id] { scroll-margin-top: 96px; }
 /* ---------- Liquid glass — mocniej ---------- */
 /* siła załamania (liquid.js czyta --lg-strength) i tęczowe krawędzie (--lg-chroma) */
 .lg { --lg-strength: 1.7; --lg-chroma: 1; }
-.glass-nav.lg { --lg-strength: 1.1; --lg-chroma: 1; }
+/* menu jest przyklejone, więc filtr liczy się przy każdej klatce przewijania — bez tęczy */
+.glass-nav.lg { --lg-strength: 1.1; --lg-chroma: 0; }
+/* na telefonach i tabletach tęcza wyłączona — oszczędza baterię */
+@media (pointer: coarse) { .lg { --lg-chroma: 0; } }
 .lightbox-btn.lg { --lg-strength: 1.4; --lg-chroma: 1; }
 .lg.lg-on:not(.glass-nav):not(.glass-dark):not(.lightbox-btn) {
   -webkit-backdrop-filter: blur(3px) var(--lg-filter) saturate(200%) brightness(1.05);
