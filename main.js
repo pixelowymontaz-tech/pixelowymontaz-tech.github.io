@@ -143,7 +143,7 @@ const SOCIAL = {
     const cap = el("figcaption", "lightbox-cap");
     fig.append(img, cap);
     const btn = (cls, label, txt) => {
-      const b = el("button", "lightbox-btn " + cls, txt);
+      const b = el("button", "lightbox-btn lg " + cls, txt);
       b.type = "button";
       b.setAttribute("aria-label", label);
       return b;
