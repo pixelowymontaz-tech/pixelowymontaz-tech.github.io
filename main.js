@@ -26,6 +26,9 @@ const SOCIAL = {
     return n;
   }
 
+  // przy płynnym przejściu z innej podstrony menu już „jest” — bez animacji wjazdu
+  window.addEventListener("pagereveal", (e) => { if (e.viewTransition) document.documentElement.classList.add("no-intro"); });
+
   const I18N = window.MOVO_I18N || { get: () => "en", t: () => "" };
   const lang = () => I18N.get();
 
@@ -448,6 +451,75 @@ const SOCIAL = {
         hero.style.opacity = String(Math.max(0, 1 - k * 1.4).toFixed(3));
       };
       window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    }
+  }
+
+  // ---------- Więcej ruchu ----------
+  if (!reduced) {
+    // 1) Nagłówki: słowa wjeżdżają po kolei, gdy nagłówek się pojawia.
+    //    Po zmianie języka i18n podmienia tekst, więc dzielimy go od nowa.
+    const heads = () => document.querySelectorAll("h2.reveal, h3.reveal[data-i18n], h1.reveal[data-i18n]");
+    const splitWords = (h) => {
+      if (h.querySelector(".w")) return;
+      const words = h.textContent.trim().split(/\s+/);
+      h.replaceChildren();
+      words.forEach((w, i) => {
+        if (i) h.appendChild(document.createTextNode(" "));
+        const s = el("span", "w", w);
+        s.style.setProperty("--i", i);
+        h.appendChild(s);
+      });
+      h.classList.add("split-w");
+    };
+    heads().forEach(splitWords);
+    document.addEventListener("movo:lang", () => heads().forEach(splitWords));
+
+    // 2) Liczby w celach (2×, 8K 30p, 1 PCB) odliczają od zera.
+    const nums = document.querySelectorAll(".lift .logo");
+    const cio = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      cio.unobserve(e.target);
+      const n = e.target, text = n.textContent, parts = text.split(/(\d+)/);
+      if (parts.length < 2 || parts.every((p, i) => i % 2 === 0 || +p === 0)) return;
+      const t0 = performance.now(), T = 1100;
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / T), ease = 1 - Math.pow(1 - k, 3);
+        if (n.textContent !== text && k === 0) return;
+        n.textContent = parts.map((p, i) => (i % 2 ? String(Math.round(+p * ease)) : p)).join("");
+        if (k < 1) requestAnimationFrame(step); else n.textContent = text;
+      };
+      requestAnimationFrame(step);
+    }), { threshold: 0.6 }) : null;
+    if (cio) nums.forEach((n) => cio.observe(n));
+
+    if (window.matchMedia("(pointer: fine)").matches) {
+      // 3) Karty przechylają się w 3D za kursorem.
+      const tilt = (sel, max, extra) => document.querySelectorAll(sel).forEach((c) => {
+        let raf = 0;
+        c.addEventListener("pointermove", (e) => {
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => {
+            const r = c.getBoundingClientRect();
+            const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+            c.style.transform = "perspective(900px) rotateX(" + (-y * max).toFixed(2) + "deg) rotateY(" + (x * max).toFixed(2) + "deg) " + extra;
+          });
+        });
+        c.addEventListener("pointerleave", () => { cancelAnimationFrame(raf); c.style.transform = ""; });
+      });
+      tilt(".id-card", 10, "translateY(-4px)");
+      tilt(".lift", 7, "translateY(-6px) scale(1.02)");
+
+      // 4) Przyciski „magnetyczne” — lekko przyciągają się do kursora.
+      document.querySelectorAll('.glass-nav a[href="#contact"], .social-btn, [data-copy-mail], .lightbox-btn').forEach((b) => {
+        b.classList.add("magnet");
+        b.addEventListener("pointermove", (e) => {
+          if (b.classList.contains("is-soon")) return;
+          const r = b.getBoundingClientRect();
+          const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+          b.style.translate = (dx * 0.22).toFixed(1) + "px " + (dy * 0.3).toFixed(1) + "px";
+        });
+        b.addEventListener("pointerleave", () => (b.style.translate = ""));
+      });
     }
   }
 

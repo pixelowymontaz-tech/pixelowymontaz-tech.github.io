@@ -940,3 +940,32 @@ article[id] { scroll-margin-top: 96px; }
   .lightbox-prev, .lightbox-next { animation-name: pop-in-y; }
   @keyframes pop-in-y { from { opacity: 0; transform: translateY(-50%) scale(0.6); } to { transform: translateY(-50%); } }
 }
+
+/* ---------- Więcej animacji ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* słowa w nagłówkach */
+  .split-w .w {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(0.55em);
+    transition: opacity 0.6s ease, transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: calc(var(--i) * 70ms + 60ms);
+  }
+  .split-w.is-visible .w { opacity: 1; transform: none; }
+
+  /* karty z przechyłem 3D — szybka reakcja na kursor, łagodny powrót */
+  .id-card, .lift { transform-style: preserve-3d; will-change: transform; }
+  .id-card[style*="perspective"], .lift[style*="perspective"] { transition: transform 0.12s ease-out, box-shadow 0.4s ease; }
+
+  /* przyciski magnetyczne */
+  .magnet { transition: translate 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.25s ease, background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease; }
+
+  /* płynne przejścia między podstronami (Chrome, Edge) — menu zostaje na miejscu */
+  @view-transition { navigation: auto; }
+  .glass-nav { view-transition-name: site-nav; }
+  ::view-transition-old(root) { animation: vt-out 0.28s ease both; }
+  ::view-transition-new(root) { animation: vt-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  @keyframes vt-out { to { opacity: 0; transform: translateY(-12px); } }
+  @keyframes vt-in { from { opacity: 0; transform: translateY(18px); } }
+}
+.no-intro header > .glass-nav { animation: none; }
