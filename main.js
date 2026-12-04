@@ -2,13 +2,14 @@
 // Wpisy są wstawiane wyłącznie przez textContent — nigdy jako HTML.
 
 // ============================================================
-//  KONTA W STOPCE — wklej pełne linki (https://…).
-//  Pusty link = przycisk się nie pokazuje.
+//  KONTA W STOPCE — linki wpisuje się w panelu (zakładka „Linki”),
+//  trafiają do project.json → social. Tu można wpisać domyślne.
+//  Brak linku = przycisk przygaszony z dymkiem „Wkrótce”.
 // ============================================================
 const SOCIAL = {
-  discord: "", // np. "https://discord.gg/xxxxxx"
-  youtube: "", // TODO: wkleić prawdziwy link do kanału YouTube „Ignacy Detka” (https://www.youtube.com/@…)
-  tiktok: "",  // np. "https://www.tiktok.com/@movo"
+  discord: "",
+  youtube: "", // kanał „Ignacy Detka” — link ustawia się w panelu
+  tiktok: "",
 };
 
 (function () {
@@ -393,15 +394,80 @@ const SOCIAL = {
       );
       observe(ul);
     });
+
+    // pytania i odpowiedzi
+    const faq = (Array.isArray(project.faq) ? project.faq : []).filter((f) => f && (f.q || f.q_en) && (f.a || f.a_en)).slice(0, 20);
+    document.querySelectorAll("[data-faq]").forEach((box) => {
+      const block = box.closest("[data-faq-block]");
+      if (block) block.hidden = !faq.length;
+      const open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.i));
+      box.replaceChildren(
+        ...faq.map((f, i) => {
+          const d = el("details", "faq-item reveal");
+          d.dataset.i = String(i);
+          d.open = open.has(String(i));
+          d.style.transitionDelay = Math.min(i, 8) * 60 + "ms";
+          const sum = el("summary", "faq-q");
+          sum.append(el("span", "faq-num", String(i + 1).padStart(2, "0")), el("span", "faq-text", pick(f, "q", 150)), el("span", "faq-icon"));
+          sum.lastChild.setAttribute("aria-hidden", "true");
+          const ans = paragraphs(pick(f, "a", 1500));
+          ans.className = "faq-a";
+          d.append(sum, ans);
+          return d;
+        })
+      );
+      observe(box);
+    });
   }
-  if (document.querySelector("[data-stages],[data-parts],[data-now-stage],[data-build-day]")) {
-    fetch("project.json", { cache: "no-cache" })
+  const isAdmin = /\/admin(\.html)?$/.test(location.pathname);
+  if (!isAdmin) {
+    fetch("/project.json", { cache: "no-cache" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data && typeof data === "object") { project = data; renderProject(); }
+        if (!data || typeof data !== "object") return;
+        project = data;
+        renderProject();
+        setupSocial();
+        setupStats();
       })
       .catch(() => {});
     document.addEventListener("movo:lang", renderProject);
+  }
+
+  // ---------- Statystyki odwiedzin (GoatCounter, bez ciasteczek) ----------
+  // Włączane w panelu (kod konta GoatCounter w project.json → stats).
+  // Wysyłamy tylko: adres podstrony, tytuł, skąd ktoś przyszedł i szerokość ekranu.
+  // Nic nie jest zapisywane w przeglądarce. Nie liczymy: lokalnych podglądów,
+  // osób z włączonym „Do Not Track” ani właściciela (panel ustawia movo-nostats).
+  const STATS_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
+  function statsCode() {
+    const c = project && typeof project.stats === "string" ? project.stats : "";
+    return STATS_RE.test(c) ? c : "";
+  }
+  function setupStats() {
+    const code = statsCode();
+    document.querySelectorAll("[data-stats-on]").forEach((n) => (n.hidden = !code));
+    document.querySelectorAll("[data-stats-off]").forEach((n) => (n.hidden = !!code));
+    if (!code || !/\.github\.io$/.test(location.hostname)) return;
+    if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+    let me = false;
+    try { me = localStorage.getItem("movo-nostats") === "1"; } catch (_) {}
+    if (me || navigator.webdriver) return;
+    let ref = "";
+    try {
+      const r = document.referrer && new URL(document.referrer);
+      if (r && r.hostname !== location.hostname) ref = r.origin + r.pathname;
+    } catch (_) {}
+    const q = new URLSearchParams({
+      p: location.pathname.replace(/\.html$/, "").replace(/\/index$/, "/") || "/",
+      t: document.title.slice(0, 200),
+      r: ref.slice(0, 300),
+      s: String(screen.width || 0),
+      rnd: Math.random().toString(36).slice(2),
+    });
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.src = "https://" + code + ".goatcounter.com/count?" + q;
   }
 
   // ---------- Duże napisy: litery wjeżdżają po kolei ----------
@@ -595,7 +661,8 @@ const SOCIAL = {
       const a = li.querySelector("a");
       const kind = li.dataset.social;
       let url = null;
-      try { url = new URL(SOCIAL[kind] || ""); } catch (_) {}
+      const fromPanel = project && project.social && typeof project.social[kind] === "string" ? project.social[kind] : "";
+      try { url = new URL(fromPanel || SOCIAL[kind] || ""); } catch (_) {}
       if (url && url.protocol === "https:" && SOCIAL_HOSTS[kind] && SOCIAL_HOSTS[kind].test(url.hostname)) {
         a.href = url.href;
         a.classList.remove("is-soon");

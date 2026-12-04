@@ -17,6 +17,7 @@
     projectPath: "project.json",
     maxStages: 8,
     maxParts: 40,
+    maxFaq: 20,
     keyPath: "admin-key.json",
     iterations: 1000000,
     minPassword: 12,
@@ -36,7 +37,7 @@
   const AAD = new TextEncoder().encode("movo-admin-v1");
 
   const $ = (id) => document.getElementById(id);
-  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0, images: [], dirty: false, enAuto: false, project: { stages: [], parts: [] }, projectSha: null, projDirty: false };
+  const state = { token: null, posts: [], postsSha: null, editingId: null, busy: false, failures: 0, lockedUntil: 0, images: [], dirty: false, enAuto: false, project: { stages: [], parts: [], faq: [] }, projectSha: null, projDirty: false };
 
   $("token-link").href =
     "https://github.com/settings/personal-access-tokens/new?name=MOVO+panel&description=Panel+admina+strony+MOVO" +
@@ -255,7 +256,7 @@
   }
   function setBusy(b) {
     state.busy = b;
-    ["save-btn", "save-stages", "save-parts", "day-today", "day-save", "day-off", "translate-post", "translate-stages", "translate-parts"].forEach((id) => ($(id).disabled = b));
+    ["save-btn", "save-stages", "save-parts", "day-today", "day-save", "day-off", "translate-post", "translate-stages", "translate-parts", "save-faq", "translate-faq", "save-links"].forEach((id) => ($(id).disabled = b));
     document.querySelectorAll("[data-action]").forEach((x) => (x.disabled = b));
   }
   function resetForm() {
@@ -545,9 +546,39 @@
       if (!o.model) delete o.model;
       return o;
     });
-    const out = { stages, parts };
+    const faq = (Array.isArray(d.faq) ? d.faq : []).slice(0, CONFIG.maxFaq).map((f) => {
+      const o = { q: one(f && f.q, 150), a: clean(f && f.a, 1500) };
+      const qe = one(f && f.q_en, 150), ae = clean(f && f.a_en, 1500);
+      if (qe) o.q_en = qe;
+      if (ae) o.a_en = ae;
+      return o;
+    });
+    const out = { stages, parts, faq };
     if (typeof d.start === "string" && validDate(d.start)) out.start = d.start;
+    const social = {};
+    Object.keys(SOCIAL_HOSTS).forEach((k) => {
+      const u = d.social && checkLink(k, d.social[k]);
+      if (u) social[k] = u;
+    });
+    if (Object.keys(social).length) out.social = social;
+    if (typeof d.stats === "string" && STATS_RE.test(d.stats)) out.stats = d.stats;
     return out;
+  }
+  const SOCIAL_HOSTS = {
+    youtube: /^(www\.|m\.)?(youtube\.com|youtu\.be)$/,
+    discord: /^(www\.)?(discord\.gg|discord\.com)$/,
+    tiktok: /^(www\.)?tiktok\.com$/,
+  };
+  const STATS_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
+  // zwraca poprawny link albo "" (tylko https i właściwa domena)
+  function checkLink(kind, v) {
+    const raw = String(v || "").trim();
+    if (!raw || /\s/.test(raw)) return "";
+    try {
+      const u = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw);
+      if (u.protocol !== "https:" || !SOCIAL_HOSTS[kind].test(u.hostname) || u.href.length > 200) return "";
+      return u.href;
+    } catch (_) { return ""; }
   }
   async function fetchProject() {
     const f = await getFile(CONFIG.projectPath);
@@ -559,6 +590,8 @@
     renderStages();
     renderParts();
     renderDay();
+    renderFaq();
+    renderLinks();
   }
   function localToday() {
     const t = new Date();
@@ -681,11 +714,49 @@
     });
     $("add-part").disabled = list.length >= CONFIG.maxParts;
   }
+  function renderFaq() {
+    const ul = $("faq-list");
+    const list = state.project.faq;
+    ul.replaceChildren();
+    if (!list.length) {
+      const li = document.createElement("li");
+      li.className = "text-sm text-neutral-500";
+      li.textContent = "Brak pytań — sekcja na stronie jest ukryta.";
+      ul.appendChild(li);
+    }
+    list.forEach((f, i) => {
+      const li = document.createElement("li");
+      li.className = "row-card";
+      const head = document.createElement("div");
+      head.className = "row-head";
+      const num = document.createElement("span");
+      num.className = "row-num";
+      num.textContent = String(i + 1).padStart(2, "0");
+      head.append(num, rowTools(list, i, renderFaq));
+      const pl = document.createElement("div"); pl.className = "row-grid";
+      pl.append(field("input", f.q, { maxlength: 150, placeholder: "Pytanie (PL)" }, (v) => (f.q = v)),
+                field("textarea", f.a, { maxlength: 1500, rows: 3, placeholder: "Odpowiedź (PL)" }, (v) => (f.a = v)));
+      const en = document.createElement("div"); en.className = "row-grid";
+      en.append(field("input", f.q_en, { maxlength: 150, placeholder: "Question (EN)" }, (v) => (f.q_en = v)),
+                field("textarea", f.a_en, { maxlength: 1500, rows: 3, placeholder: "Answer (EN)" }, (v) => (f.a_en = v)));
+      li.append(head, langLabel("Po polsku"), pl, langLabel("English"), en);
+      ul.appendChild(li);
+    });
+    $("add-faq").disabled = list.length >= CONFIG.maxFaq;
+  }
+  function renderLinks() {
+    const soc = state.project.social || {};
+    ["youtube", "discord", "tiktok"].forEach((k) => ($("l-" + k).value = soc[k] || ""));
+    $("l-stats").value = state.project.stats || "";
+    let me = false;
+    try { me = localStorage.getItem("movo-nostats") === "1"; } catch (_) {}
+    $("l-nostats").checked = me;
+  }
   async function translateEmpty(list, pairs, out) {
     let n = 0;
     for (const o of list) {
-      for (const [from, to] of pairs) {
-        if (String(o[from] || "").trim() && !String(o[to] || "").trim()) { o[to] = (await translate(o[from])).slice(0, to.startsWith("desc") ? 200 : 60); n++; }
+      for (const [from, to, max] of pairs) {
+        if (String(o[from] || "").trim() && !String(o[to] || "").trim()) { o[to] = (await translate(o[from])).slice(0, max || (to.startsWith("desc") ? 200 : 60)); n++; }
       }
     }
     if (n) state.projDirty = true;
@@ -693,21 +764,42 @@
   }
   async function saveProject(kind, out) {
     if (state.busy) return;
+    if (kind === "links") {
+      // linki i kod statystyk biorą się z pól formularza
+      const social = {};
+      for (const k of ["youtube", "discord", "tiktok"]) {
+        const v = $("l-" + k).value.trim();
+        if (!v) continue;
+        const u = checkLink(k, v);
+        if (!u) return msg(out, "Link " + ({ youtube: "YouTube", discord: "Discord", tiktok: "TikTok" })[k] + " wygląda na zły. Wklej pełny adres z paska przeglądarki.", true);
+        social[k] = u;
+      }
+      const code = $("l-stats").value.trim().toLowerCase().replace(/\.goatcounter\.com.*$/, "").replace(/^https?:\/\//, "");
+      if (code && !STATS_RE.test(code)) return msg(out, "Kod GoatCounter to same małe litery, cyfry i myślniki, np. movo.", true);
+      state.project.social = social;
+      if (code) state.project.stats = code; else delete state.project.stats;
+    }
     const data = cleanProject(state.project);
-    if (kind === "day") {
-      data.parts = data.parts.filter((pt) => pt.name);
-      data.stages = data.stages.filter((st) => st.title);
-    } else if (kind === "stages") {
-      if (data.stages.some((st) => !st.title)) return msg(out, "Każdy etap musi mieć nazwę po polsku.", true);
+    // niedokończone wiersze z innych zakładek nie blokują zapisu — po prostu się pomijają
+    const okStage = (st) => st.title, okPart = (pt) => pt.name, okFaq = (f) => f.q && f.a;
+    if (kind === "stages") {
+      if (data.stages.some((st) => !okStage(st))) return msg(out, "Każdy etap musi mieć nazwę po polsku.", true);
       if (!data.stages.length) return msg(out, "Dodaj chociaż jeden etap.", true);
-      data.parts = data.parts.filter((pt) => pt.name); // niedokończone części nie blokują zapisu etapów
-    } else if (data.parts.some((pt) => !pt.name)) return msg(out, "Każda część musi mieć nazwę po polsku.", true);
+    } else if (kind === "parts") {
+      if (data.parts.some((pt) => !okPart(pt))) return msg(out, "Każda część musi mieć nazwę po polsku.", true);
+    } else if (kind === "faq") {
+      if (data.faq.some((f) => !okFaq(f))) return msg(out, "Każde pytanie musi mieć treść i odpowiedź po polsku.", true);
+    }
+    data.stages = data.stages.filter(okStage);
+    data.parts = data.parts.filter(okPart);
+    data.faq = data.faq.filter(okFaq);
     setBusy(true);
     msg(out, "Zapisuję…");
     try {
       const shas = await commitFiles({
         texts: [{ path: CONFIG.projectPath, text: JSON.stringify(data, null, 2) + "\n", sha: state.projectSha }],
-        message: kind === "day" ? (data.start ? "Panel: start licznika dni (" + data.start + ")" : "Panel: wyłącz licznik dni") : kind === "stages" ? "Panel: etapy budowy" : "Panel: lista części",
+        message: kind === "day" ? (data.start ? "Panel: start licznika dni (" + data.start + ")" : "Panel: wyłącz licznik dni")
+          : ({ stages: "Panel: etapy budowy", parts: "Panel: lista części", faq: "Panel: pytania i odpowiedzi", links: "Panel: linki i statystyki" })[kind],
       });
       state.projectSha = shas[CONFIG.projectPath];
       state.project = data;
@@ -715,6 +807,8 @@
       renderStages();
       renderParts();
       renderDay();
+      renderFaq();
+      renderLinks();
       msg(out, "Gotowe. Strona odświeży się za ok. minutę.");
     } catch (e) {
       msg(out, explain(e), true);
@@ -725,7 +819,7 @@
   }
   function showTab(name) {
     document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-    ["posts", "stages", "parts"].forEach((t) => ($("tab-" + t).hidden = t !== name));
+    ["posts", "stages", "parts", "faq", "links"].forEach((t) => ($("tab-" + t).hidden = t !== name));
   }
 
   function explain(e) {
@@ -774,6 +868,8 @@
       const e = new Error("Ten token nie ma prawa zapisu do repozytorium strony.");
       throw e;
     }
+    // na urządzeniu właściciela domyślnie nie liczymy wejść (można to zmienić w zakładce Linki)
+    try { if (localStorage.getItem("movo-nostats") === null) localStorage.setItem("movo-nostats", "1"); } catch (_) {}
     await fetchPosts();
     await fetchProject();
     saveSession();
@@ -990,6 +1086,23 @@
   });
   $("save-stages").addEventListener("click", () => saveProject("stages", $("stages-msg")));
   $("save-parts").addEventListener("click", () => saveProject("parts", $("parts-msg")));
+  $("add-faq").addEventListener("click", () => {
+    if (state.project.faq.length >= CONFIG.maxFaq) return;
+    state.project.faq.push({ q: "", a: "" });
+    state.projDirty = true;
+    renderFaq();
+    const inputs = $("faq-list").querySelectorAll("li:last-child input");
+    if (inputs[0]) inputs[0].focus();
+  });
+  const trFaq = async () => { await translateEmpty(state.project.faq, [["q", "q_en", 150], ["a", "a_en", 1500]], $("faq-msg")); renderFaq(); };
+  trFaq.out = () => $("faq-msg");
+  $("translate-faq").addEventListener("click", withBusy(trFaq));
+  $("save-faq").addEventListener("click", () => saveProject("faq", $("faq-msg")));
+  $("save-links").addEventListener("click", () => saveProject("links", $("links-msg")));
+  ["l-youtube", "l-discord", "l-tiktok", "l-stats"].forEach((id) => $(id).addEventListener("input", () => (state.projDirty = true)));
+  $("l-nostats").addEventListener("change", (e) => {
+    try { localStorage.setItem("movo-nostats", e.target.checked ? "1" : "0"); } catch (_) {}
+  });
 
   $("f-images").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
   const drop = $("img-drop");
