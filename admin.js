@@ -561,7 +561,6 @@
       if (u) social[k] = u;
     });
     if (Object.keys(social).length) out.social = social;
-    if (typeof d.stats === "string" && STATS_RE.test(d.stats)) out.stats = d.stats;
     return out;
   }
   const SOCIAL_HOSTS = {
@@ -569,7 +568,6 @@
     discord: /^(www\.)?(discord\.gg|discord\.com)$/,
     tiktok: /^(www\.)?tiktok\.com$/,
   };
-  const STATS_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
   // zwraca poprawny link albo "" (tylko https i właściwa domena)
   function checkLink(kind, v) {
     const raw = String(v || "").trim();
@@ -747,10 +745,6 @@
   function renderLinks() {
     const soc = state.project.social || {};
     ["youtube", "discord", "tiktok"].forEach((k) => ($("l-" + k).value = soc[k] || ""));
-    $("l-stats").value = state.project.stats || "";
-    let me = false;
-    try { me = localStorage.getItem("movo-nostats") === "1"; } catch (_) {}
-    $("l-nostats").checked = me;
   }
   async function translateEmpty(list, pairs, out) {
     let n = 0;
@@ -765,7 +759,7 @@
   async function saveProject(kind, out) {
     if (state.busy) return;
     if (kind === "links") {
-      // linki i kod statystyk biorą się z pól formularza
+      // linki biorą się z pól formularza
       const social = {};
       for (const k of ["youtube", "discord", "tiktok"]) {
         const v = $("l-" + k).value.trim();
@@ -774,10 +768,7 @@
         if (!u) return msg(out, "Link " + ({ youtube: "YouTube", discord: "Discord", tiktok: "TikTok" })[k] + " wygląda na zły. Wklej pełny adres z paska przeglądarki.", true);
         social[k] = u;
       }
-      const code = $("l-stats").value.trim().toLowerCase().replace(/\.goatcounter\.com.*$/, "").replace(/^https?:\/\//, "");
-      if (code && !STATS_RE.test(code)) return msg(out, "Kod GoatCounter to same małe litery, cyfry i myślniki, np. movo.", true);
       state.project.social = social;
-      if (code) state.project.stats = code; else delete state.project.stats;
     }
     const data = cleanProject(state.project);
     // niedokończone wiersze z innych zakładek nie blokują zapisu — po prostu się pomijają
@@ -799,7 +790,7 @@
       const shas = await commitFiles({
         texts: [{ path: CONFIG.projectPath, text: JSON.stringify(data, null, 2) + "\n", sha: state.projectSha }],
         message: kind === "day" ? (data.start ? "Panel: start licznika dni (" + data.start + ")" : "Panel: wyłącz licznik dni")
-          : ({ stages: "Panel: etapy budowy", parts: "Panel: lista części", faq: "Panel: pytania i odpowiedzi", links: "Panel: linki i statystyki" })[kind],
+          : ({ stages: "Panel: etapy budowy", parts: "Panel: lista części", faq: "Panel: pytania i odpowiedzi", links: "Panel: linki" })[kind],
       });
       state.projectSha = shas[CONFIG.projectPath];
       state.project = data;
@@ -868,8 +859,6 @@
       const e = new Error("Ten token nie ma prawa zapisu do repozytorium strony.");
       throw e;
     }
-    // na urządzeniu właściciela domyślnie nie liczymy wejść (można to zmienić w zakładce Linki)
-    try { if (localStorage.getItem("movo-nostats") === null) localStorage.setItem("movo-nostats", "1"); } catch (_) {}
     await fetchPosts();
     await fetchProject();
     saveSession();
@@ -1099,10 +1088,7 @@
   $("translate-faq").addEventListener("click", withBusy(trFaq));
   $("save-faq").addEventListener("click", () => saveProject("faq", $("faq-msg")));
   $("save-links").addEventListener("click", () => saveProject("links", $("links-msg")));
-  ["l-youtube", "l-discord", "l-tiktok", "l-stats"].forEach((id) => $(id).addEventListener("input", () => (state.projDirty = true)));
-  $("l-nostats").addEventListener("change", (e) => {
-    try { localStorage.setItem("movo-nostats", e.target.checked ? "1" : "0"); } catch (_) {}
-  });
+  ["l-youtube", "l-discord", "l-tiktok"].forEach((id) => $(id).addEventListener("input", () => (state.projDirty = true)));
 
   $("f-images").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
   const drop = $("img-drop");

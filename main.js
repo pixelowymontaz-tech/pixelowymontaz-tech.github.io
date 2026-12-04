@@ -428,47 +428,11 @@ const SOCIAL = {
         project = data;
         renderProject();
         setupSocial();
-        setupStats();
       })
       .catch(() => {});
     document.addEventListener("movo:lang", renderProject);
   }
 
-  // ---------- Statystyki odwiedzin (GoatCounter, bez ciasteczek) ----------
-  // Włączane w panelu (kod konta GoatCounter w project.json → stats).
-  // Wysyłamy tylko: adres podstrony, tytuł, skąd ktoś przyszedł i szerokość ekranu.
-  // Nic nie jest zapisywane w przeglądarce. Nie liczymy: lokalnych podglądów,
-  // osób z włączonym „Do Not Track” ani właściciela (panel ustawia movo-nostats).
-  const STATS_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
-  function statsCode() {
-    const c = project && typeof project.stats === "string" ? project.stats : "";
-    return STATS_RE.test(c) ? c : "";
-  }
-  function setupStats() {
-    const code = statsCode();
-    document.querySelectorAll("[data-stats-on]").forEach((n) => (n.hidden = !code));
-    document.querySelectorAll("[data-stats-off]").forEach((n) => (n.hidden = !!code));
-    if (!code || !/\.github\.io$/.test(location.hostname)) return;
-    if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl) return;
-    let me = false;
-    try { me = localStorage.getItem("movo-nostats") === "1"; } catch (_) {}
-    if (me || navigator.webdriver) return;
-    let ref = "";
-    try {
-      const r = document.referrer && new URL(document.referrer);
-      if (r && r.hostname !== location.hostname) ref = r.origin + r.pathname;
-    } catch (_) {}
-    const q = new URLSearchParams({
-      p: location.pathname.replace(/\.html$/, "").replace(/\/index$/, "/") || "/",
-      t: document.title.slice(0, 200),
-      r: ref.slice(0, 300),
-      s: String(screen.width || 0),
-      rnd: Math.random().toString(36).slice(2),
-    });
-    const img = new Image();
-    img.referrerPolicy = "no-referrer";
-    img.src = "https://" + code + ".goatcounter.com/count?" + q;
-  }
 
   // ---------- Duże napisy: litery wjeżdżają po kolei ----------
   // Każda litera dostaje własny <span>; czytniki ekranu czytają cały napis z aria-label.
