@@ -7,6 +7,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title data-i18n-title="meta.title">PROJECT MOVO — a 360° camera from scratch · Ignacy</title>
   <meta name="description" data-i18n-desc content="PROJECT MOVO — a 360° camera built from scratch. Electronics, PCB, then stitching software." />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"PROJECT MOVO","url":"https://pixelowymontaz-tech.github.io/","inLanguage":["en","pl"],"description":"A 360° camera built from scratch: electronics, PCB, then stitching software."}</script>
   <link rel="canonical" href="https://pixelowymontaz-tech.github.io/" />
   <link rel="icon" href="assets/favicon-48.png" type="image/png" sizes="48x48" />
   <link rel="icon" href="assets/favicon-96.png" type="image/png" sizes="96x96" />
@@ -26,8 +27,11 @@
 
   <link rel="stylesheet" href="tw.css" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="alternate" type="application/rss+xml" title="PROJECT MOVO" href="feed.xml" />
+  <noscript><style>.reveal{opacity:1!important;transform:none!important}</style></noscript>
 </head>
 <body class="font-sans text-neutral-950 antialiased selection:bg-black selection:text-white">
+  <a href="#main" class="skip-link" data-i18n="skip">Skip to content</a>
   <div data-progress class="fixed inset-x-0 top-0 z-[60] h-[2px] origin-left scale-x-0 bg-black" aria-hidden="true"></div>
 
   <!-- Pływająca nawigacja ze szkła -->
@@ -36,15 +40,25 @@
       <a href="index.html" class="logo text-base">PROJECT&nbsp;MOVO</a>
       <div class="flex items-center gap-1">
         <a href="#about" data-i18n="nav.about" class="nav-link hidden rounded-full px-3 py-1.5 text-neutral-600 transition hover:bg-white/60 hover:text-black sm:block">About</a>
+        <a href="#how" data-i18n="nav.how" class="nav-link hidden rounded-full px-3 py-1.5 text-neutral-600 transition hover:bg-white/60 hover:text-black sm:block">360°</a>
         <a href="#stages" data-i18n="nav.stages" class="nav-link hidden rounded-full px-3 py-1.5 text-neutral-600 transition hover:bg-white/60 hover:text-black sm:block">Stages</a>
-        <a href="#updates" data-i18n="nav.updates" class="nav-link rounded-full px-3 py-1.5 text-neutral-600 transition hover:bg-white/60 hover:text-black">Updates</a>
+        <a href="#updates" data-i18n="nav.updates" class="nav-link hidden rounded-full px-3 py-1.5 text-neutral-600 transition hover:bg-white/60 hover:text-black sm:block">Updates</a>
         <button type="button" data-lang-toggle class="rounded-full px-2.5 py-1.5 font-medium text-neutral-600 transition hover:bg-white/60 hover:text-black">PL</button>
         <a href="#contact" data-i18n="nav.contact" class="rounded-full bg-black px-4 py-1.5 text-white transition hover:bg-neutral-800">Contact</a>
+        <button type="button" data-menu data-i18n-label="nav.menu" aria-label="Menu" aria-expanded="false" aria-controls="menu" class="menu-btn sm:hidden"><span></span><span></span></button>
       </div>
     </nav>
+    <!-- menu na telefonie -->
+    <div id="menu" hidden class="menu-panel glass glass-nav mx-auto mt-2 max-w-2xl rounded-[24px] p-2 sm:hidden">
+      <a href="#about" data-i18n="nav.about">About</a>
+      <a href="#how" data-i18n="how.title">How it's meant to work</a>
+      <a href="#stages" data-i18n="nav.stages">Stages</a>
+      <a href="#updates" data-i18n="nav.updates">Updates</a>
+      <a href="#faq" data-faq-link hidden data-i18n="faq.title">Questions</a>
+    </div>
   </header>
 
-  <main>
+  <main id="main">
     <!-- HERO -->
     <section data-lens-host class="lens-host relative flex min-h-[100svh] items-center overflow-hidden">
 
@@ -86,26 +100,26 @@
           <div class="id-card glass relative w-full max-w-sm overflow-hidden rounded-[28px] p-7">
             <div class="flex items-center justify-between">
               <span class="logo text-sm">PROJECT MOVO</span>
-              <span class="text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-400">ID · 001</span>
+              <span class="text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-500">ID · 001</span>
             </div>
 
             <p class="mt-14 font-display text-5xl font-bold tracking-tight">Ignacy</p>
 
             <dl class="mt-8 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-black/10 pt-6 text-sm">
               <div>
-                <dt data-i18n="id.age" class="text-xs uppercase tracking-wider text-neutral-400">Age</dt>
+                <dt data-i18n="id.age" class="text-xs uppercase tracking-wider text-neutral-500">Age</dt>
                 <dd class="mt-1 font-medium">13</dd>
               </div>
               <div>
-                <dt data-i18n="id.role" class="text-xs uppercase tracking-wider text-neutral-400">Role</dt>
+                <dt data-i18n="id.role" class="text-xs uppercase tracking-wider text-neutral-500">Role</dt>
                 <dd data-i18n="id.roleV" class="mt-1 font-medium">Builder</dd>
               </div>
               <div>
-                <dt data-i18n="id.project" class="text-xs uppercase tracking-wider text-neutral-400">Project</dt>
+                <dt data-i18n="id.project" class="text-xs uppercase tracking-wider text-neutral-500">Project</dt>
                 <dd data-i18n="id.projectV" class="mt-1 font-medium">360° camera</dd>
               </div>
               <div>
-                <dt data-i18n="id.status" class="text-xs uppercase tracking-wider text-neutral-400">Status</dt>
+                <dt data-i18n="id.status" class="text-xs uppercase tracking-wider text-neutral-500">Status</dt>
                 <dd class="mt-1 flex items-center gap-2 font-medium">
                   <span class="relative flex h-2 w-2"><span class="absolute h-full w-full animate-ping rounded-full bg-black/40"></span><span class="relative h-2 w-2 rounded-full bg-black"></span></span>
                   <span data-i18n="id.statusV" data-now-stage>Planning</span>
@@ -123,13 +137,38 @@
           <p data-i18n="about.p2" class="reveal mt-5 leading-relaxed text-neutral-600">I design the electronics and the PCB myself. Later I'll also write the software that stitches the images from two lenses into one panorama. I'm learning everything as I go, so plenty of things don't work the first time.</p>
           <p data-i18n="about.p3" class="reveal mt-5 leading-relaxed text-neutral-600">This is where I write down what I did, what didn't work and what's next.</p>
           <div class="reveal mt-10 border-t border-black/10 pt-6">
-            <p data-i18n="social.follow" class="text-xs font-medium uppercase tracking-wider text-neutral-400">Follow the build</p>
+            <p data-i18n="social.follow" class="text-xs font-medium uppercase tracking-wider text-neutral-500">Follow the build</p>
             <ul class="mt-3 flex flex-wrap gap-2 text-sm">
-            <li data-social="youtube"><!-- link do kanału „Ignacy Detka” ustawia się w panelu → Linki --><a href="#" class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer" aria-label="YouTube — Ignacy Detka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube · Ignacy Detka</span></a></li>
-            <li data-social="discord"><a class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer" aria-label="Discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg><span>Discord</span></a></li>
-            <li data-social="tiktok"><a class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg><span>TikTok</span></a></li>
+            <li data-social="youtube"><!-- link do kanału „Ignacy Detka” ustawia się w panelu → Linki --><a href="#" class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube · Ignacy Detka</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
+            <li data-social="discord"><a class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg><span>Discord</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
+            <li data-social="tiktok"><a class="social-btn social-light is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg><span>TikTok</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
             </ul>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- POKAZ 360° (view360.js + assets/demo360-*.webp). Bez WebGL2 zostaje sama panorama jako zdjęcie. -->
+    <section id="how" data-dark class="bg-black text-white">
+      <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 md:py-36 lg:px-8">
+        <div class="grid gap-5 md:grid-cols-[1fr_1.1fr] md:items-end md:gap-16">
+          <h2 data-i18n="how.title" class="reveal font-display text-4xl font-bold tracking-tight sm:text-5xl">How it's meant to work</h2>
+          <p data-i18n="how.lead" class="reveal leading-relaxed text-neutral-400">Two lenses point in opposite directions and each one sees a bit more than half the world. The software joins that into a single sphere you can look around in.</p>
+        </div>
+        <div data-v360 class="v360 reveal mt-12">
+          <img data-v360-poster alt="" width="2048" height="1024" decoding="async" class="v360-poster" />
+          <canvas data-v360-canvas tabindex="0" role="img" data-i18n-label="how.canvas" aria-label="360° view of a workshop" class="v360-canvas"></canvas>
+          <button type="button" data-v360-full hidden class="v360-full absolute glass glass-dark lg" data-i18n-label="how.full" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          <div class="v360-tabs absolute glass glass-dark lg" role="group" data-i18n-label="how.group" aria-label="View">
+            <button type="button" data-view="0" data-i18n="how.t0" aria-pressed="true">Lenses</button>
+            <button type="button" data-view="1" data-i18n="how.t1" aria-pressed="false">Panorama</button>
+            <button type="button" data-view="2" data-i18n="how.t2" aria-pressed="false">Look around</button>
+            <button type="button" data-view="3" data-i18n="how.t3" aria-pressed="false">Planet</button>
+          </div>
+        </div>
+        <div class="mt-6 grid items-start gap-3 text-sm md:grid-cols-[1.6fr_1fr] md:gap-16">
+          <p data-v360-cap data-i18n="how.c0" class="min-h-[6.5em] max-w-xl md:min-h-[4.9em] text-base leading-relaxed text-neutral-300">This is what the lenses see: two round pictures, about 185° each. The edges overlap, and that's what lets them be joined.</p>
+          <p data-i18n="how.note" class="leading-relaxed text-neutral-400 md:text-right">This room is a 3D test scene, not a photo. Real shots go here once the camera works.</p>
         </div>
       </div>
     </section>
@@ -188,7 +227,7 @@
       <div class="mx-auto max-w-6xl px-4 py-24 sm:px-6 md:py-36 lg:px-8">
         <div class="flex flex-wrap items-baseline justify-between gap-4">
           <h2 data-i18n="updates.title" class="reveal font-display text-4xl font-bold tracking-tight sm:text-5xl">Updates</h2>
-          <a href="blog.html" class="reveal link-underline text-sm text-neutral-600 hover:text-black"><span data-i18n="updates.all">all posts</span> (<span data-post-count>0</span>)</a>
+          <a href="blog.html" data-has-posts hidden class="reveal link-underline text-sm text-neutral-600 hover:text-black"><span data-i18n="updates.all">all posts</span> (<span data-post-count>0</span>)</a>
         </div>
         <div data-posts data-limit="3" class="mt-10 border-b border-black/10"></div>
       </div>
@@ -246,18 +285,19 @@
 
       <!-- Linki do kont ustawia się w panelu (zakładka „Linki”). Brak linku = przycisk przygaszony. -->
       <ul class="mt-10 flex flex-wrap gap-2 text-sm">
-        <li data-social="youtube"><!-- link do kanału „Ignacy Detka” ustawia się w panelu → Linki --><a href="#" class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer" aria-label="YouTube — Ignacy Detka"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube · Ignacy Detka</span></a></li>
-        <li data-social="discord"><a class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer" aria-label="Discord"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg><span>Discord</span></a></li>
-        <li data-social="tiktok"><a class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg><span>TikTok</span></a></li>
+        <li data-social="youtube"><!-- link do kanału „Ignacy Detka” ustawia się w panelu → Linki --><a href="#" class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube · Ignacy Detka</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
+        <li data-social="discord"><a class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.873-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg><span>Discord</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
+        <li data-social="tiktok"><a class="social-btn social-dark is-soon" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg><span>TikTok</span><small data-soon data-i18n="social.soon">Coming soon</small></a></li>
       </ul>
     </div>
-    <div class="mx-auto mt-6 flex max-w-6xl justify-between px-2 text-xs text-neutral-500">
+    <div class="mx-auto mt-6 flex max-w-6xl justify-between px-2 text-xs text-neutral-400">
       <span>© <span data-year></span> Ignacy · <span class="logo">PROJECT&nbsp;MOVO</span></span>
       <span class="flex gap-5"><a href="privacy.html" data-i18n="footer.privacy" class="hover:text-white">Privacy &amp; cookies</a><a href="#" data-i18n="footer.top" class="hover:text-white">back to top</a></span>
     </div>
     <div class="footer-mark" aria-hidden="true"><span style="display:block;font-size:0.3em;letter-spacing:0.12em;line-height:1;margin-bottom:0.12em">PROJECT </span>MOVO</div>
   </footer>
   <script src="i18n.js"></script>
+  <script src="view360.js"></script>
   <script src="main.js"></script>
   <script src="liquid.js"></script>
 </body>

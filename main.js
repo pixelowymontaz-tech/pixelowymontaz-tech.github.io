@@ -4,7 +4,7 @@
 // ============================================================
 //  KONTA W STOPCE — linki wpisuje się w panelu (zakładka „Linki”),
 //  trafiają do project.json → social. Tu można wpisać domyślne.
-//  Brak linku = przycisk przygaszony z dymkiem „Wkrótce”.
+//  Brak linku = przycisk przygaszony z dopiskiem „Wkrótce”.
 // ============================================================
 const SOCIAL = {
   discord: "",
@@ -66,11 +66,13 @@ const SOCIAL = {
       .map((im) => ({
         src: im.src,
         thumb: typeof im.thumb === "string" && IMG_RE.test(im.thumb) ? im.thumb : "",
-        w: Math.max(1, Math.min(4000, im.w | 0)) || 4,
-        h: Math.max(1, Math.min(4000, im.h | 0)) || 3,
+        w: Math.max(1, Math.min(8192, im.w | 0)) || 4,
+        h: Math.max(1, Math.min(8192, im.h | 0)) || 3,
+        pano: im.pano === true && !!window.MOVO_360,
         alt: typeof im.alt === "string" ? im.alt.slice(0, 160) : "",
       }));
   }
+  const postTags = (p) => (Array.isArray(p.tags) ? p.tags : []).filter((t) => typeof t === "string" && t).slice(0, 5);
   const postAnchor = (p) => "post-" + String(p.id || p.date).replace(/[^a-z0-9-]/gi, "").slice(0, 64);
 
   function renderGallery(imgs, title, short) {
@@ -95,6 +97,7 @@ const SOCIAL = {
       img.loading = "lazy";
       img.decoding = "async";
       b.appendChild(img);
+      if (im.pano) { b.classList.add("is-pano"); b.appendChild(el("span", "post-shot-360", "360°")); }
       if (short && idx === shown.length - 1 && imgs.length > shown.length) {
         b.appendChild(el("span", "post-shot-more", "+" + (imgs.length - shown.length)));
       }
@@ -132,11 +135,20 @@ const SOCIAL = {
     const imgs = postImages(p);
     if (imgs.length) body.appendChild(renderGallery(imgs, loc.title, short));
 
-    if (Array.isArray(p.tags) && p.tags.length) {
-      const tags = el("div", "mt-4 flex flex-wrap gap-x-3 gap-y-1 text-sm text-neutral-400");
-      p.tags.forEach((t) => tags.appendChild(el("span", "", "#" + t)));
-      body.appendChild(tags);
+    const foot = el("div", "post-foot");
+    postTags(p).forEach((t) => foot.appendChild(el("span", "", "#" + t)));
+    if (!short && navigator.clipboard) {
+      const share = el("button", "", I18N.t("posts.share"));
+      share.type = "button";
+      share.addEventListener("click", () => {
+        navigator.clipboard.writeText(location.origin + location.pathname + "#" + art.id).then(() => {
+          share.textContent = I18N.t("posts.shared");
+          setTimeout(() => (share.textContent = I18N.t("posts.share")), 1800);
+        }).catch(() => {});
+      });
+      foot.appendChild(share);
     }
+    if (foot.childNodes.length) body.appendChild(foot);
     art.appendChild(body);
     return art;
   }
@@ -168,22 +180,37 @@ const SOCIAL = {
     box.append(fig, prev, next, close);
 
     // następne i poprzednie zdjęcie ładuje się w tle, żeby przełączanie było natychmiastowe
+    let pano = null; // przeglądarka 360° dla zdjęć oznaczonych w panelu jako „360°”
+    const dropPano = () => { if (pano) { pano.v.destroy(); pano.c.remove(); pano = null; } img.hidden = false; };
+    function showPano(im) {
+      const c = el("canvas", "lightbox-pano");
+      c.setAttribute("role", "img");
+      c.setAttribute("aria-label", (im.alt || title) + ". " + I18N.t("photo.pano"));
+      fig.insertBefore(c, cap);
+      const v = window.MOVO_360.mount(c, { src: im.src, view: 2, spin: true, wheel: true, onError: () => { if (pano) dropPano(); } });
+      if (!v) return c.remove();
+      pano = { v, c };
+      img.hidden = true;
+    }
     const warm = (i) => { if (many) new Image().src = imgs[(i + imgs.length) % imgs.length].src; };
     function show() {
       const im = imgs[idx];
+      dropPano();
       img.src = im.src;
+      if (im.pano) showPano(im);
       if (!reduced && img.animate) {
         img.animate([{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
       }
       warm(idx + 1);
       warm(idx - 1);
       img.alt = im.alt || title;
-      cap.textContent = (im.alt ? im.alt + "  ·  " : "") + (many ? idx + 1 + " / " + imgs.length : "");
+      cap.textContent = [im.alt, pano && I18N.t("photo.pano"), many && idx + 1 + " / " + imgs.length].filter(Boolean).join("  ·  ");
       cap.hidden = !cap.textContent;
     }
     const go = (d) => { idx = (idx + d + imgs.length) % imgs.length; show(); };
     function onKey(e) {
       if (e.key === "Escape") api.close();
+      else if (pano && pano.v.key(e)) return; // strzałki obracają zdjęcie 360°
       else if (e.key === "ArrowLeft" && many) go(-1);
       else if (e.key === "ArrowRight" && many) go(1);
       else if (e.key === "Tab") {
@@ -197,7 +224,7 @@ const SOCIAL = {
     let x0 = null;
     box.addEventListener("pointerdown", (e) => (x0 = e.clientX));
     box.addEventListener("pointerup", (e) => {
-      if (x0 != null && many && Math.abs(e.clientX - x0) > 50) go(e.clientX < x0 ? 1 : -1);
+      if (x0 != null && many && !pano && Math.abs(e.clientX - x0) > 50) go(e.clientX < x0 ? 1 : -1);
       x0 = null;
     });
     box.addEventListener("click", (e) => { if (e.target === box || e.target === fig) api.close(); });
@@ -208,6 +235,7 @@ const SOCIAL = {
     const api = {
       close() {
         document.removeEventListener("keydown", onKey);
+        dropPano();
         box.remove();
         document.documentElement.classList.remove("lb-open");
         lb = null;
@@ -258,11 +286,36 @@ const SOCIAL = {
   const containers = document.querySelectorAll("[data-posts]");
   const needsPosts = containers.length || document.querySelector("[data-latest],[data-post-count]");
   let posts = null;
+  // filtr tagów w dzienniku — pokazuje się, gdy są co najmniej dwa różne tagi
+  let tag = "";
+  function renderTags() {
+    const bar = document.querySelector("[data-tags]");
+    if (!bar) return;
+    const count = new Map();
+    posts.forEach((p) => new Set(postTags(p)).forEach((t) => count.set(t, (count.get(t) || 0) + 1)));
+    bar.hidden = count.size < 2;
+    const mk = (value, label, n) => {
+      const b = el("button", "", label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(tag === value));
+      b.appendChild(el("sup", "", String(n)));
+      b.addEventListener("click", () => {
+        tag = value;
+        renderAll();
+        const on = bar.querySelector('[aria-pressed="true"]');
+        if (on) on.focus({ preventScroll: true });
+      });
+      return b;
+    };
+    const list = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    bar.replaceChildren(mk("", I18N.t("tags.all"), posts.length), ...list.map(([t, n]) => mk(t, "#" + t, n)));
+  }
   function renderAll() {
     if (!posts) return;
+    renderTags();
     containers.forEach((c) => {
       const limit = parseInt(c.dataset.limit || "0", 10);
-      const list = limit > 0 ? posts.slice(0, limit) : posts;
+      const list = limit > 0 ? posts.slice(0, limit) : tag ? posts.filter((p) => postTags(p).includes(tag)) : posts;
       c.replaceChildren(...list.map((p, i) => renderPost(p, i, limit > 0)));
       if (!list.length) {
         const box = el("div", "posts-empty reveal");
@@ -274,6 +327,7 @@ const SOCIAL = {
       observe(c);
     });
     document.querySelectorAll("[data-post-count]").forEach((n) => (n.textContent = posts.length));
+    document.querySelectorAll("[data-has-posts]").forEach((n) => (n.hidden = !posts.length));
     document.querySelectorAll("[data-latest]").forEach((n) => (n.textContent = posts[0] ? localized(posts[0]).title : ""));
     // bez wpisów nie pokazujemy pustego „Ostatnio:”
     document.querySelectorAll("[data-latest-row]").forEach((n) => n.classList.toggle("hidden", !posts.length));
@@ -400,6 +454,7 @@ const SOCIAL = {
     document.querySelectorAll("[data-faq]").forEach((box) => {
       const block = box.closest("[data-faq-block]");
       if (block) block.hidden = !faq.length;
+      document.querySelectorAll("[data-faq-link]").forEach((a) => (a.hidden = !faq.length));
       const open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.i));
       box.replaceChildren(
         ...faq.map((f, i) => {
@@ -433,6 +488,68 @@ const SOCIAL = {
     document.addEventListener("movo:lang", renderProject);
   }
 
+
+  // ---------- Pokaz 360° na stronie głównej ----------
+  // Zdjęcie (ok. 200 KB) wczytuje się dopiero, gdy sekcja zbliża się do ekranu.
+  (function demo360() {
+    const box = document.querySelector("[data-v360]");
+    if (!box) return;
+    const poster = box.querySelector("[data-v360-poster]"), canvas = box.querySelector("[data-v360-canvas]");
+    const cap = document.querySelector("[data-v360-cap]"), full = box.querySelector("[data-v360-full]");
+    const tabs = [...box.querySelectorAll("[data-view]")];
+    const small = "assets/demo360-2k.webp", big = "assets/demo360-4k.webp";
+    const src = Math.min(window.innerWidth, 1200) * (window.devicePixelRatio || 1) > 900 && !(navigator.connection || {}).saveData ? big : small;
+    let v = null, timer = 0;
+    const noGl = () => {
+      box.classList.remove("is-ready");
+      box.classList.add("no-gl");
+      poster.src = small;
+      poster.alt = I18N.t("how.canvas");
+      if (full) full.hidden = true;
+      if (cap) { cap.dataset.i18n = "how.c1"; cap.textContent = I18N.t("how.c1"); }
+    };
+    const select = (n) => {
+      tabs.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.view === n)));
+      if (cap) { cap.dataset.i18n = "how.c" + n; cap.textContent = I18N.t("how.c" + n); }
+      if (v) v.setView(n);
+    };
+    const stopTour = () => clearTimeout(timer);
+    tabs.forEach((b) => b.addEventListener("click", () => {
+      stopTour();
+      if (cap) cap.setAttribute("aria-live", "polite");
+      select(+b.dataset.view);
+    }));
+    const start = () => {
+      v = window.MOVO_360 && window.MOVO_360.mount(canvas, {
+        src, view: 0, spin: true,
+        onTouch: stopTour,
+        onError: noGl,
+        onReady() {
+          box.classList.add("is-ready");
+          if (reduced) return;
+          // raz pokazujemy drogę: obiektywy → panorama → rozglądanie; dotknięcie przerywa
+          const seen = new IntersectionObserver((es) => {
+            if (!es.some((e) => e.isIntersecting)) return;
+            seen.disconnect();
+            timer = setTimeout(() => { select(1); timer = setTimeout(() => select(2), 4200); }, 3200);
+          }, { threshold: 0.6 });
+          seen.observe(box);
+        },
+      });
+      if (!v) noGl();
+    };
+    if ("IntersectionObserver" in window) {
+      const near = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { near.disconnect(); start(); } }, { rootMargin: "500px 0px" });
+      near.observe(box);
+    } else start();
+    if (full && box.requestFullscreen) {
+      full.hidden = false;
+      full.addEventListener("click", () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else box.requestFullscreen().catch(() => {});
+      });
+    }
+  })();
 
   // ---------- Duże napisy: litery wjeżdżają po kolei ----------
   // Każda litera dostaje własny <span>; czytniki ekranu czytają cały napis z aria-label.
@@ -619,7 +736,7 @@ const SOCIAL = {
     youtube: /^(www\.|m\.)?(youtube\.com|youtu\.be)$/,
     tiktok: /^(www\.)?tiktok\.com$/,
   };
-  // bez linku ikonka jest widoczna, ale przygaszona, z dymkiem „Wkrótce”
+  // bez linku ikonka jest widoczna, ale przygaszona, z dopiskiem „Wkrótce”
   function setupSocial() {
     document.querySelectorAll("[data-social]").forEach((li) => {
       const a = li.querySelector("a");
@@ -630,11 +747,9 @@ const SOCIAL = {
       if (url && url.protocol === "https:" && SOCIAL_HOSTS[kind] && SOCIAL_HOSTS[kind].test(url.hostname)) {
         a.href = url.href;
         a.classList.remove("is-soon");
-        a.removeAttribute("title");
       } else {
         a.removeAttribute("href");
         a.classList.add("is-soon");
-        a.title = I18N.t("social.soon");
       }
     });
   }
@@ -662,6 +777,16 @@ const SOCIAL = {
       }).catch(() => {});
     });
   });
+
+  // ---------- Menu na telefonie ----------
+  const menuBtn = document.querySelector("[data-menu]"), menu = document.getElementById("menu");
+  if (menuBtn && menu) {
+    const toggle = (open) => { menu.hidden = !open; menuBtn.setAttribute("aria-expanded", String(open)); };
+    menuBtn.addEventListener("click", () => toggle(menu.hidden));
+    menu.addEventListener("click", (e) => { if (e.target.closest("a")) toggle(false); });
+    document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !menu.contains(e.target) && !menuBtn.contains(e.target)) toggle(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { toggle(false); menuBtn.focus(); } });
+  }
 
   // ---------- Menu robi się ciemne nad czarnymi sekcjami ----------
   const navBar = document.querySelector(".glass-nav");

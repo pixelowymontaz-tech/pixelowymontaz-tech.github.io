@@ -15,6 +15,7 @@
     branch: "main",
     postsPath: "posts.json",
     projectPath: "project.json",
+    feedPath: "feed.xml",
     maxStages: 8,
     maxParts: 40,
     maxFaq: 20,
@@ -26,6 +27,7 @@
     maxImages: 8,
     imgMaxSide: 1600,
     imgQuality: 0.84,
+    panoMaxSide: 4096, // zdjęcia 360° muszą być większe, bo widać tylko ich kawałek
     thumbMaxSide: 800,
     thumbQuality: 0.78,
     imgMaxInput: 30 * 1024 * 1024,
@@ -135,6 +137,7 @@
     const ref = await gh(repoPath + "/git/ref/heads/" + encodeURIComponent(CONFIG.branch));
     const head = await gh(repoPath + "/git/commits/" + ref.object.sha);
     for (const f of texts) {
+      if (f.sha === undefined) continue; // plik generowany w całości od nowa (feed.xml)
       const cur = await getFile(f.path);
       if (cur.sha !== f.sha) { const e = new Error("conflict"); e.status = 409; throw e; }
     }
@@ -198,7 +201,8 @@
       .filter((im) => im && typeof im.src === "string" && IMG_RE.test(im.src))
       .slice(0, CONFIG.maxImages)
       .map((im) => {
-        const o = { src: im.src, w: Math.max(1, Math.min(4000, im.w | 0)), h: Math.max(1, Math.min(4000, im.h | 0)) };
+        const o = { src: im.src, w: Math.max(1, Math.min(8192, im.w | 0)), h: Math.max(1, Math.min(8192, im.h | 0)) };
+        if (im.pano === true) o.pano = true;
         if (typeof im.thumb === "string" && IMG_RE.test(im.thumb)) o.thumb = im.thumb;
         const alt = clean(im.alt, 120).replace(/\n/g, " ");
         if (alt) o.alt = alt;
@@ -262,7 +266,7 @@
   function resetForm() {
     state.editingId = null;
     $("post-form").reset();
-    $("f-date").value = new Date().toISOString().slice(0, 10);
+    $("f-date").value = localToday(); // czas lokalny — po północy data nie jest wczorajsza
     $("form-title").textContent = "Nowy wpis";
     $("save-btn").textContent = "Opublikuj";
     $("cancel-edit").classList.add("hidden");
@@ -366,7 +370,9 @@
       throw new Error("Nie da się otworzyć „" + file.name + "”. Jeśli to HEIC z iPhone'a, zapisz je jako JPG.");
     }
     const sw = bmp.width, sh = bmp.height;
-    const k = Math.min(1, CONFIG.imgMaxSide / Math.max(sw, sh));
+    // zdjęcie 360° ma proporcje dokładnie 2:1 — rozpoznajemy je po nich (da się odznaczyć)
+    const pano = sw >= 1800 && Math.abs(sw / sh - 2) < 0.02;
+    const k = Math.min(1, (pano ? CONFIG.panoMaxSide : CONFIG.imgMaxSide) / Math.max(sw, sh));
     const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
@@ -387,7 +393,7 @@
     tctx.drawImage(c, 0, 0, tw, th);
     const thumbUrl = t.toDataURL("image/jpeg", CONFIG.thumbQuality);
     const b64 = (u) => u.slice(u.indexOf(",") + 1);
-    return { preview: thumbUrl, b64: b64(dataUrl), thumbB64: b64(thumbUrl), w, h, alt: "" };
+    return { preview: thumbUrl, b64: b64(dataUrl), thumbB64: b64(thumbUrl), w, h, alt: "", pano };
   }
   async function addFiles(files) {
     files = Array.from(files || []);
@@ -451,7 +457,18 @@
       badge.className = "img-badge";
       badge.textContent = i === 0 ? "okładka" : im.b64 ? "nowe" : "";
       tools.append(left, badge, mk("✕", "Usuń zdjęcie", () => { state.images.splice(i, 1); state.dirty = true; renderImages(); }));
-      li.append(img, alt, tools);
+      li.append(img, alt);
+      if (Math.abs(im.w / im.h - 2) < 0.05) {
+        const lab = document.createElement("label");
+        lab.className = "img-pano";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = im.pano === true;
+        cb.addEventListener("change", () => { im.pano = cb.checked; state.dirty = true; });
+        lab.append(cb, " zdjęcie 360°");
+        li.appendChild(lab);
+      }
+      li.appendChild(tools);
       ul.appendChild(li);
     });
     $("img-drop").style.display = state.images.length >= CONFIG.maxImages ? "none" : "";
@@ -828,8 +845,20 @@
     state.posts = f.text ? sanitizeList(JSON.parse(f.text)) : [];
     renderList();
   }
+  // Kanał RSS — tworzony od nowa przy każdym zapisie wpisów
+  function buildFeed(list) {
+    const x = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+    const site = "https://" + CONFIG.repo + "/";
+    const items = list.slice(0, 30).map((p) => {
+      const url = site + "blog.html#post-" + p.id;
+      const html = p.text.split(/\n{2,}/).map((s) => "<p>" + x(s) + "</p>").join("") + (p.images || []).map((im) => '<p><img src="' + site + im.src + '" alt="' + x(im.alt) + '"></p>').join("");
+      return "    <item>\n      <title>" + x(p.title) + "</title>\n      <link>" + url + '</link>\n      <guid isPermaLink="true">' + url + "</guid>\n      <pubDate>" + new Date(p.date + "T12:00:00Z").toUTCString() + "</pubDate>\n      <description>" + x(html) + "</description>\n    </item>\n";
+    }).join("");
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0">\n  <channel>\n    <title>PROJECT MOVO</title>\n    <link>' + site + "</link>\n    <description>Dziennik budowy kamery 360° od zera.</description>\n    <language>pl</language>\n" + items + "  </channel>\n</rss>\n";
+  }
   async function commitPosts(next, message, add, remove) {
-    const shas = await commitFiles({ texts: [{ path: CONFIG.postsPath, text: JSON.stringify(next, null, 2) + "\n", sha: state.postsSha }], add, remove, message });
+    const texts = [{ path: CONFIG.postsPath, text: JSON.stringify(next, null, 2) + "\n", sha: state.postsSha }, { path: CONFIG.feedPath, text: buildFeed(next) }];
+    const shas = await commitFiles({ texts, add, remove, message });
     state.postsSha = shas[CONFIG.postsPath];
     state.posts = next;
     renderList();
@@ -995,7 +1024,7 @@
         const name = CONFIG.imgDir + "/" + base + "-" + rndHex(4);
         add.push({ path: name + ".jpg", b64: im.b64 });
         add.push({ path: name + "-t.jpg", b64: im.thumbB64 });
-        return { src: name + ".jpg", thumb: name + "-t.jpg", w: im.w, h: im.h, alt: im.alt };
+        return { src: name + ".jpg", thumb: name + "-t.jpg", w: im.w, h: im.h, alt: im.alt, pano: im.pano === true };
       });
       post = buildPost({ ...raw, images: imgs }, post.id);
     } catch (err) {

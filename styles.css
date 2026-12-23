@@ -274,7 +274,7 @@ body {
   border-radius: 22px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   background: rgba(255, 255, 255, 0.55);
-  color: #737373;
+  color: #595959;
 }
 @media (min-width: 1024px) {
   .stage { min-height: 240px; }
@@ -283,7 +283,7 @@ body {
 .stage-num {
   font: 600 12px "Inter", system-ui, sans-serif;
   letter-spacing: 0.12em;
-  opacity: 0.6;
+  opacity: 0.9;
 }
 .stage-mark {
   width: 12px;
@@ -297,13 +297,12 @@ body {
   font: 500 11px "Inter", system-ui, sans-serif;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  opacity: 0.7;
+  opacity: 0.95;
 }
 .stage-desc {
   margin-top: 8px;
   font-size: 0.875rem;
   line-height: 1.6;
-  opacity: 0.85;
 }
 .stage[data-stage="done"] {
   background: #fff;
@@ -360,9 +359,14 @@ body {
 }
 
 /* ---------- Pasek: zanikające brzegi, pauza po najechaniu ---------- */
-.ticker {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+.ticker { position: relative; }
+/* napisy gasną w czerni; sam pasek zostaje czarny aż do krawędzi ekranu */
+.ticker::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #0b0b0c, rgba(11, 11, 12, 0) 10%, rgba(11, 11, 12, 0) 90%, #0b0b0c);
 }
 .ticker:hover .ticker-track {
   animation-play-state: paused;
@@ -464,8 +468,11 @@ body {
 .social-light { border-color: rgba(0, 0, 0, 0.1); color: #0b0b0c; background: rgba(255, 255, 255, 0.6); }
 .social-light:not(.is-soon):hover { background: #0b0b0c; color: #fff; border-color: #0b0b0c; }
 /* bez linku: widoczne, ale przygaszone */
+.social-btn small { font-size: 11px; font-weight: 500; padding-left: 10px; border-left: 1px solid currentColor; }
+.social-btn:not(.is-soon) small { display: none; }
+.social-light.is-soon { color: #666; background: transparent; border-style: dashed; border-color: rgba(0, 0, 0, 0.2); }
+.social-dark.is-soon { color: #a3a3a3; border-style: dashed; border-color: rgba(255, 255, 255, 0.24); }
 .social-btn.is-soon {
-  opacity: 0.45;
   cursor: default;
 }
 
@@ -1026,3 +1033,161 @@ article[id] { scroll-margin-top: 96px; }
   .faq-text { font-size: 1.05rem; }
   .faq-a { padding: 0 2px 22px 28px; }
 }
+
+/* ---------- Pokaz 360° ---------- */
+.v360 {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2 / 1;
+  border-radius: 28px;
+  background: #0b0b0c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.v360-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.v360-poster:not([src]) { visibility: hidden; }
+.v360-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  transition: opacity 0.8s ease;
+}
+.v360.is-ready .v360-canvas { opacity: 1; }
+.v360-canvas.is-drag { cursor: grabbing; }
+.v360-canvas:focus-visible { outline: 2px solid #fff; outline-offset: -5px; border-radius: 28px; }
+.v360-tabs.glass {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+.v360 .glass.glass-dark { background: linear-gradient(135deg, rgba(16, 16, 17, 0.74), rgba(10, 10, 10, 0.66)); }
+.v360-tabs button {
+  border-radius: 999px;
+  padding: 9px 16px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #fff;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+.v360-tabs button:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.v360-tabs button[aria-pressed="true"] { background: #fff; color: #0b0b0c; }
+.v360-tabs button:focus-visible, .v360-full:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.v360-full.glass {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 999px;
+  color: #fff;
+}
+.v360-full[hidden] { display: none; }
+.v360-full svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v360:fullscreen { border-radius: 0; aspect-ratio: auto; }
+.v360:fullscreen .v360-canvas { touch-action: none; }
+.v360.no-gl .v360-tabs, .v360.no-gl .v360-canvas { display: none; }
+@media (max-width: 640px) {
+  .v360 { aspect-ratio: 4 / 5; border-radius: 24px; }
+  .v360-tabs.glass { bottom: 12px; }
+  .v360-tabs button { padding: 9px 11px; font-size: 0.8125rem; }
+  .v360.no-gl { aspect-ratio: 2 / 1; }
+}
+/* zdjęcia 360° we wpisach */
+.post-shot.is-pano { cursor: grab; }
+.post-gallery.is-single .post-shot.is-pano { aspect-ratio: 2 / 1; }
+.post-shot-360 {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: rgba(11, 11, 12, 0.78);
+  color: #fff;
+  font: 800 12px "Poppins", "Inter", system-ui, sans-serif;
+  letter-spacing: 0.04em;
+}
+.lightbox-pano {
+  width: min(1400px, calc(100vw - 24px));
+  height: calc(100svh - 150px);
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+}
+.lightbox-pano.is-drag { cursor: grabbing; }
+.lightbox-img[hidden] { display: none; }
+
+/* ---------- Skrót do treści (klawiatura, czytniki ekranu) ---------- */
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 90;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: #0b0b0c;
+  color: #fff;
+  font-size: 0.875rem;
+}
+.skip-link:focus { top: 12px; }
+:where(a, button, summary, [tabindex]):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* ---------- Menu na telefonie ---------- */
+.menu-btn { position: relative; width: 36px; height: 36px; border-radius: 999px; }
+@media (min-width: 640px) { .menu-btn { display: none; } }
+.menu-btn span {
+  position: absolute;
+  left: 10px;
+  top: 17px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: translateY(-3px);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.menu-btn span + span { transform: translateY(3px); }
+.menu-btn[aria-expanded="true"] span { transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] span + span { transform: rotate(-45deg); }
+.menu-panel:not([hidden]) { display: grid; animation: menu-in 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+.menu-panel.glass { background: linear-gradient(135deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.9)); }
+@media (min-width: 640px) { .menu-panel.glass:not([hidden]) { display: none; } }
+.menu-panel a { border-radius: 16px; padding: 13px 16px; font-weight: 500; }
+.menu-panel a[hidden] { display: none; }
+.menu-panel a:active { background: rgba(0, 0, 0, 0.06); }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .menu-panel:not([hidden]) { animation: none; } }
+
+/* ---------- Dziennik: filtr tagów i link do wpisu ---------- */
+.tag-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-bar[hidden] { display: none; }
+.tag-bar button {
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.875rem;
+  color: #404040;
+  background: rgba(255, 255, 255, 0.6);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.tag-bar button:hover { border-color: #0b0b0c; }
+.tag-bar button[aria-pressed="true"] { background: #0b0b0c; border-color: #0b0b0c; color: #fff; }
+.tag-bar sup { margin-left: 4px; font-size: 10px; opacity: 0.75; }
+.post-foot { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.875rem; color: #666; }
+.post-foot button { text-decoration: underline; text-decoration-color: rgba(0, 0, 0, 0.2); text-underline-offset: 4px; }
+.post-foot button:hover { color: #0b0b0c; text-decoration-color: currentColor; }
+.img-pano { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #525252; }
+.img-item .img-pano input { width: auto; }
+.lightbox .lightbox-pano ~ .lightbox-cap { max-width: 90vw; }
+.lightbox:has(.lightbox-pano) .lightbox-btn.lg { background: rgba(11, 11, 12, 0.66); }
+.lightbox:has(.lightbox-pano) .lightbox-btn.lg:hover { background: #fff; }
